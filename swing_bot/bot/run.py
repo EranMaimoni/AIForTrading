@@ -1,0 +1,218 @@
+"""Weekly run of the paper bot:  python -m bot.run
+
+1. replays every session since the last run (entries at the open, stops and targets day by day);
+2. once a week scans the whole market, updates stops and writes the orders for the next open;
+3. appends to the ledger and rewrites the report.
+
+Orders are always dated to the first open AFTER the moment of the decision, so a late run can
+never use a price that was already known. Nothing is ever sent to a broker.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import sys
+from datetime import datetime, time, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import numpy as np
+import pandas as pd
+
+from . import report, strategy, zacks
+from .broker import Book, Order, Rules
+from .indicators import snapshot
+from .prices import load_panel
+from .us_calendar import decision_session, is_session, next_session
+
+ROOT = Path(__file__).resolve().parents[1]
+NEW_YORK = ZoneInfo("America/New_York")
+HISTORY_DAYS = 430            # calendar days: enough for 253 sessions
+READY = time(16, 30)          # daily bars are treated as final half an hour after the close
+OPEN = time(9, 30)
+
+
+def last_complete_session(now: datetime):
+    ny = now.astimezone(NEW_YORK)
+    d = ny.date()
+    if not (is_session(d) and ny.time() >= READY):
+        d -= timedelta(days=1)
+        while not is_session(d):
+            d -= timedelta(days=1)
+    return d
+
+
+def next_open(now: datetime):
+    ny = now.astimezone(NEW_YORK)
+    if is_session(ny.date()) and ny.time() < OPEN:
+        return ny.date()
+    return next_session(ny.date())
+
+
+def week_of(d) -> str:
+    y, w, _ = pd.Timestamp(d).isocalendar()
+    return f"{y}-W{w:02d}"
+
+
+def new_state(cfg: dict) -> dict:
+    rules = Rules(**cfg["rules"], commission=cfg["costs"]["commission"])
+    names = list(cfg["books"]) + [f"{g}-{k:03d}" for g, spec in cfg["groups"].items() for k in range(1, spec["count"] + 1)]
+    return {
+        "version": cfg["version"], "last_session": None, "last_decision_week": None, "decisions": 0,
+        "late_decisions": 0, "skipped_decisions": 0, "benchmark": None, "group_trades": {},
+        "books": [Book(name, float(cfg["capital"]), rules).to_dict() for name in names],
+    }
+
+
+def append_csv(path: Path, rows: list[dict]) -> None:
+    if not rows:
+        return
+    new = not path.exists()
+    with path.open("a", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        if new:
+            w.writeheader()
+        w.writerows(rows)
+
+
+def check_data(panel, spy, failed, wanted: int, last) -> None:
+    """Refuse to trade on broken data."""
+    if spy.index[-1].date() != last:
+        raise RuntimeError(f"no benchmark bar for {last}; the last one is {spy.index[-1].date()}")
+    fresh = int(panel["close"].iloc[-1].notna().sum())
+    if len(failed) > 0.03 * wanted or fresh < 0.75 * wanted:
+        raise RuntimeError(f"only {fresh} of {wanted} stocks have a bar for {last} ({len(failed)} downloads failed)")
+
+
+def mark_benchmark(state: dict, cfg: dict, spy: pd.DataFrame, session) -> float | None:
+    """SPY bought at the first entry open and held, dividends reinvested."""
+    b = state["benchmark"]
+    if not b:
+        return None
+    row = spy.loc[session]
+    if b["shares"] is None:
+        if str(session.date()) < b["start"]:
+            return cfg["capital"]
+        b["shares"] = cfg["capital"] / row["open"]
+    else:
+        b["shares"] *= row["split"] * (1 + row["dividend"] / row["close"])
+    return b["shares"] * row["close"]
+
+
+def replay(state: dict, books: list[Book], cfg: dict, panel, spy) -> tuple[list[dict], list[dict]]:
+    """Process all sessions after the last one already in the ledger."""
+    trades, equity = [], []
+    done = state["last_session"]
+    for session in panel.sessions:
+        day = str(session.date())
+        if done is None or day <= done:
+            continue
+        for b in books:
+            closed = b.process(day, lambda s: panel.bar(s, session))
+            if b.name in cfg["books"]:
+                trades += closed
+            else:
+                stats = state["group_trades"].setdefault(b.name.split("-")[0], {"n": 0, "wins": 0, "sum_return_pct": 0.0})
+                stats["n"] += len(closed)
+                stats["wins"] += sum(t["return_pct"] > 0 for t in closed)
+                stats["sum_return_pct"] = round(stats["sum_return_pct"] + sum(t["return_pct"] for t in closed), 3)
+        bench = mark_benchmark(state, cfg, spy, session)
+        if bench is not None:
+            row = {"date": day, "SPY": round(bench, 2)}
+            row |= {b.name: round(b.equity, 2) for b in books if b.name in cfg["books"]}
+            group = {g: np.array([b.equity for b in books if b.name.startswith(g + "-")]) for g in cfg["groups"]}
+            row["signal_mean"] = round(float(group["signal"].mean()), 2)
+            row["random_mean"] = round(float(group["random"].mean()), 2)
+            row |= {f"random_p{q}": round(float(np.percentile(group["random"], q)), 2) for q in (5, 25, 50, 75, 95)}
+            row["main_beats_random_pct"] = round(100 * float(np.mean(books[0].equity > group["random"])), 1)
+            equity.append(row)
+        state["last_session"] = day
+    return trades, equity
+
+
+def decide(state: dict, books: list[Book], cfg: dict, panel, now: datetime, last, names: dict) -> list[dict]:
+    """The weekly decision: maintenance of open positions, then new orders for the next open."""
+    snap = snapshot(panel, last, cfg)
+    entry = str(next_open(now))
+    weeks = cfg["streak_weeks"]
+    lists = zacks.snapshots(last, 7 * (weeks - 1) + 10)          # only lists dated before the decision day
+    ranking_day, streak = zacks.streaks(lists, last, weeks)
+    snap["streak"] = pd.Series(streak, dtype=float).reindex(snap.index).fillna(0)
+    if ranking_day is None:
+        state["skipped_decisions"] += 1
+        print("no fresh ranking list: open positions are maintained, books that need it buy nothing this week")
+    atr = snap["atr"].where(snap["traded"])
+    stamp = now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+    rows = []
+    for b in books:
+        b.maintain(lambda s: float(atr.get(s, np.nan)) if atr.get(s, np.nan) > 0 else None)
+        spec = cfg["books"].get(b.name)
+        if spec is not None:
+            order = strategy.ranked(snap, spec)
+        else:
+            group, number = b.name.split("-")
+            order = strategy.shuffled(snap, cfg["groups"][group]["pool"], int(number), str(last))
+        held = b.held()
+        picks = [s for s in order if s not in held][: max(0, b.free_slots())]
+        for s in picks:
+            x = snap.loc[s]
+            b.orders.append(Order(s, entry, float(x.atr), float(x.cost), float(x.price), stamp))
+            if spec is not None:
+                rows.append({
+                    "decided_at": stamp, "data_session": str(last), "entry_session": entry, "book": b.name,
+                    "symbol": s, "name": names.get(s, ""), "ref_price": round(float(x.price), 4), "atr": round(float(x.atr), 4),
+                    "liquidity_rank": int(x.liquidity_rank), "eligible": len(order),
+                    "stocks_scanned": int(snap["traded"].sum()), "liquid": int(snap["liquid"].sum()),
+                    "ranking_date": str(ranking_day.date()) if ranking_day is not None else "",
+                })
+    state["decisions"] += 1
+    state["late_decisions"] += entry != str(next_session(last))
+    state["last_decision_week"] = week_of(last)
+    if state["benchmark"] is None:
+        state["benchmark"] = {"start": entry, "shares": None}
+    return rows
+
+
+def run(now: datetime, state_dir: Path, cfg: dict, universe: pd.DataFrame, workers: int = 6) -> dict:
+    path = state_dir / "state.json"
+    state = json.loads(path.read_text()) if path.exists() else new_state(cfg)
+    if state["version"] != cfg["version"]:
+        raise RuntimeError("the frozen configuration changed; start a new state directory for a new version")
+    books = [Book.from_dict(b) for b in state["books"]]
+    last = last_complete_session(now)
+    if state["last_session"] is None:
+        state["last_session"] = str(last)          # the ledger starts today; the past is not replayed
+    names = dict(zip(universe["symbol"], universe["name"]))
+    wanted = sorted(set(names) | set().union(*(b.held() for b in books)))
+    start = min(pd.Timestamp(last), pd.Timestamp(state["last_session"])) - pd.Timedelta(days=HISTORY_DAYS)
+    panel, spy, failed = load_panel(wanted, str(start.date()), str(last), workers)
+    check_data(panel, spy, failed, len(wanted), last)
+    trades, equity = replay(state, books, cfg, panel, spy)
+    rows = []
+    if state["last_decision_week"] != week_of(last) and last >= decision_session(last):
+        rows = decide(state, books, cfg, panel, now, last, names)
+    state["books"] = [b.to_dict() for b in books]
+    append_csv(state_dir / "trades.csv", trades)
+    append_csv(state_dir / "equity.csv", equity)
+    append_csv(state_dir / "decisions.csv", rows)
+    path.write_text(json.dumps(state, separators=(",", ":")))
+    (state_dir / "REPORT.md").write_text(report.render(state, cfg, state_dir, names))
+    return state
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--state", type=Path, default=ROOT / "state")
+    ap.add_argument("--workers", type=int, default=6)
+    a = ap.parse_args()
+    cfg = json.loads((ROOT / "config.json").read_text())
+    universe = pd.read_csv(ROOT / "universe.csv", keep_default_na=False)
+    a.state.mkdir(parents=True, exist_ok=True)
+    state = run(datetime.now(timezone.utc), a.state, cfg, universe, a.workers)
+    print((a.state / "REPORT.md").read_text())
+    return 0 if state else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,81 @@
+{
+  "version": "1.0",
+  "capital": 10000,
+  "universe": {
+    "min_price": 5,
+    "min_dollar_volume": 10000000,
+    "min_bars": 253
+  },
+  "costs": {
+    "commission": 1.0,
+    "tiers": [
+      [
+        200000000,
+        0.0005
+      ],
+      [
+        50000000,
+        0.001
+      ],
+      [
+        20000000,
+        0.0015
+      ],
+      [
+        0,
+        0.0025
+      ]
+    ]
+  },
+  "rules": {
+    "slots": 15,
+    "stop_atr": 5,
+    "target_atr": 10,
+    "trail_atr": 5,
+    "max_sessions": 60
+  },
+  "books": {
+    "main": {
+      "label": "שדרוגי אנליסטים במניות הגדולות",
+      "top_liquid": 500,
+      "strong_buy": true,
+      "rank_by": [
+        "streak",
+        "median_dollar_volume"
+      ]
+    },
+    "momentum": {
+      "label": "מומנטום במניות הגדולות",
+      "top_liquid": 500,
+      "uptrend": true,
+      "min_risk_adjusted_momentum_rank": 0.8,
+      "rank_by": [
+        "risk_adjusted_momentum"
+      ]
+    }
+  },
+  "streak_weeks": 8,
+  "groups": {
+    "signal": {
+      "count": 25,
+      "pool": {
+        "top_liquid": 500,
+        "strong_buy": true
+      }
+    },
+    "random": {
+      "count": 100,
+      "pool": {
+        "top_liquid": 500
+      }
+    }
+  },
+  "gate": {
+    "min_decisions": 26,
+    "min_trades": 40,
+    "min_control_percentile": 80,
+    "max_drawdown_pct": 25,
+    "min_on_time_pct": 90
+  },
+  "momentum_group": 500
+}
