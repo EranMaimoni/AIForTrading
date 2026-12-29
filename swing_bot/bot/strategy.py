@@ -11,13 +11,13 @@ def pool(snap: pd.DataFrame, spec: dict) -> pd.DataFrame:
     if spec.get("top_liquid"):
         ok &= snap["liquidity_rank"] <= spec["top_liquid"]
     if spec.get("strong_buy"):
-        ok &= snap["streak"] > 0
+        ok &= snap["strong_buy"]
     return snap[ok]
 
 
 def ranked(snap: pd.DataFrame, spec: dict) -> list[str]:
-    """Best candidate first."""
-    p = pool(snap, spec)
+    """Best candidate first; a stock without a score is not a candidate."""
+    p = pool(snap, spec).dropna(subset=spec["rank_by"])
     return p.sort_values(spec["rank_by"], ascending=False, kind="stable").index.tolist()
 
 

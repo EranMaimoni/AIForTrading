@@ -49,15 +49,3 @@ def newest(lists: dict[pd.Timestamp, set[str]], before, max_age_days: int = 9):
     ok = [d for d in lists if d < day and (day - d).days <= max_age_days]
     return (max(ok), lists[max(ok)]) if ok else (None, set())
 
-
-def streaks(lists: dict[pd.Timestamp, set[str]], decision_day, weeks: int) -> tuple[pd.Timestamp | None, dict[str, int]]:
-    """How many weekly decisions in a row (this one included, at most `weeks`) each current name has been on the list."""
-    day = pd.Timestamp(decision_day)
-    snap, alive = newest(lists, day)
-    count = {s: 1 for s in alive}
-    for w in range(1, weeks):
-        _, names = newest(lists, day - pd.Timedelta(weeks=w))
-        alive = alive & names
-        for s in alive:
-            count[s] += 1
-    return snap, count

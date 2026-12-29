@@ -14,7 +14,7 @@ from bot import run as runner  # noqa: E402
 from bot.prices import FIELDS, Panel  # noqa: E402
 from bot.us_calendar import decision_session, is_session, next_session  # noqa: E402
 
-NAMES = [f"S{k:02d}" for k in range(60)]
+NAMES = [f"S{k:03d}" for k in range(120)]
 DAYS = pd.DatetimeIndex([d for d in pd.date_range("2025-01-02", "2027-06-30") if is_session(d.date())])
 
 
@@ -45,7 +45,7 @@ def market(monkeypatch):
     monkeypatch.setattr(runner, "load_panel", load_panel)
     monkeypatch.setattr(runner.zacks, "snapshots", lists)
     cfg = json.loads((ROOT / "config.json").read_text())
-    cfg["groups"]["random"]["count"], cfg["groups"]["signal"]["count"] = 5, 3
+    cfg["groups"]["random"]["count"] = 5
     return cfg, pd.DataFrame({"symbol": NAMES, "name": NAMES}), frames
 
 
@@ -99,37 +99,49 @@ def test_accounts_add_up_and_books_stay_within_limits(market, tmp_path):
         t += timedelta(days=7)
     tr = pd.read_csv(tmp_path / "trades.csv")
     dec = pd.read_csv(tmp_path / "decisions.csv")
-    main = tr[tr.book == "main"]
-    assert len(main) > 5
-    for _, x in main.iterrows():                                       # every trade was announced before its entry
-        o = dec[(dec.book == "main") & (dec.symbol == x.symbol) & (dec.entry_session == x.entry)]
+    assert set(tr.book) == {"dynamic", "fixed"} and tr.book.value_counts().min() > 5
+    for _, x in tr.iterrows():                                         # every trade was announced before its entry
+        o = dec[(dec.book == x.book) & (dec.symbol == x.symbol) & (dec.entry_session == x.entry)]
         assert len(o) == 1 and pd.Timestamp(o.decided_at.iloc[0]).tz_localize(None) < pd.Timestamp(x.entry) + pd.Timedelta(hours=14)
         assert x.entry_price == pytest.approx(frames[x.symbol].open[pd.Timestamp(x.entry)], abs=1e-3)
-    start = state["benchmark"]["start"]
-    spy = frames["SPY"]
+    spy, paid = frames["SPY"], 1 - cfg["costs"]["tiers"][0][1]
     eq = pd.read_csv(tmp_path / "equity.csv")
-    assert eq.SPY.iloc[-1] == pytest.approx(cfg["capital"] * spy.close[pd.Timestamp(eq.date.iloc[-1])] / spy.open[pd.Timestamp(start)], abs=0.02)
-    assert "בוט הסווינג" in (tmp_path / "REPORT.md").read_text()
+    assert eq.SPY.iloc[-1] == pytest.approx(cfg["capital"] * paid * spy.close[pd.Timestamp(eq.date.iloc[-1])] / spy.open[pd.Timestamp(dec.entry_session.iloc[0])], abs=0.02)
+    text = (tmp_path / "REPORT.md").read_text()
+    assert all(x in text for x in ("בוט הסווינג", "התיק הדינמי", "התיק הקבוע", "מה הבוט הדינמי למד השבוע"))
 
 
-def test_streaks_use_only_lists_published_before_the_decision():
+def test_only_lists_published_before_the_decision_are_used():
     d = pd.Timestamp
-    lists = {d("2027-01-10"): {"A", "B"}, d("2027-01-17"): {"A", "B", "C"}, d("2027-01-24"): {"A", "C"}, d("2027-01-26"): {"Z"}}
-    snap, s = runner.zacks.streaks(lists, "2027-01-26", 8)             # the list dated on the decision day itself is ignored
-    assert snap == d("2027-01-24") and s == {"A": 3, "C": 2}
-    assert runner.zacks.streaks(lists, "2027-02-10", 8) == (None, {})  # too old
+    lists = {d("2027-01-17"): {"A", "B"}, d("2027-01-24"): {"A", "C"}, d("2027-01-26"): {"Z"}}
+    assert runner.zacks.newest(lists, "2027-01-26") == (d("2027-01-24"), {"A", "C"})     # the list dated on the decision day itself is ignored
+    assert runner.zacks.newest(lists, "2027-02-10") == (None, set())                     # too old
 
 
 def test_books_order_their_candidates_as_configured(market, tmp_path):
     cfg, uni, frames = market
-    now = at("2027-02-02")
-    runner.run(now, tmp_path, cfg, uni)
-    _, streak = runner.zacks.streaks(runner.zacks.snapshots("2027-02-02", 60), "2027-02-02", cfg["streak_weeks"])
+    runner.run(at("2027-02-02"), tmp_path, cfg, uni)
     picks = pd.read_csv(tmp_path / "decisions.csv").groupby("book").symbol.apply(list)
-    assert all(len(p) == cfg["rules"]["slots"] and set(p) <= set(streak) for p in picks)
-    assert min(streak[s] for s in picks["bold"]) >= max(streak[s] for s in streak if s not in picks["bold"])
-    vol = {s: np.log(frames[s].close.loc[:"2027-02-02"]).diff().tail(63).std() for s in streak}
-    assert max(vol[s] for s in picks["main"]) <= min(vol[s] for s in streak if s not in picks["main"])
+    assert all(len(p) == cfg["rules"]["slots"] for p in picks)
+    _, listed = runner.zacks.newest(runner.zacks.snapshots("2027-02-02", 60), "2027-02-02")
+    vol = {s: np.log(frames[s].close.loc[:"2027-02-02"]).diff().tail(63).std() for s in listed}
+    assert set(picks["fixed"]) <= listed and max(vol[s] for s in picks["fixed"]) <= min(vol[s] for s in listed - set(picks["fixed"]))
+    panel, spy, _ = runner.load_panel(NAMES, "2025-10-31", "2027-02-02")
+    memory = runner.dynamic.Memory.load(ROOT / "memory.npz", tmp_path / "none.csv")
+    lists = lambda day: runner.zacks.newest(runner.zacks.snapshots("2027-02-02", 75), day)[1]
+    score, _, _ = runner.dynamic.score(panel, spy, "2027-02-02", lists, memory, 5)
+    assert picks["dynamic"] == score.sort_values(ascending=False).index[:15].tolist()
+
+
+def test_index_with_the_trend_rule_steps_aside_after_a_fall(market, tmp_path):
+    cfg, uni, frames = market
+    fall = np.where(DAYS >= "2027-02-10", 0.5, 1.0)                      # SPY halves between two decisions
+    frames["SPY"] = frames["SPY"].mul(pd.Series(fall, index=DAYS), axis=0).assign(factor=1.0, split=1.0, dividend=0.0)
+    for day in ("2027-02-02", "2027-02-09", "2027-02-16", "2027-02-23", "2027-03-02"):
+        runner.run(at(day), tmp_path, cfg, uni)
+    eq = pd.read_csv(tmp_path / "equity.csv", index_col="date")
+    assert eq.SPY_trend["2027-02-16"] < 0.6 * eq.SPY_trend["2027-02-09"]                 # it could not know
+    assert eq.SPY_trend["2027-02-17":].nunique() == 1 and eq.SPY["2027-02-17":].nunique() > 5   # in cash from the next open
 
 
 def test_broken_data_stops_the_run(market, tmp_path, monkeypatch):
