@@ -1,13 +1,15 @@
 """Third paper book, "trends": ideas about material changes in the world, written down before their price is known.
 
     python -m bot.themes report                          value the book and rewrite the report
-    python -m bot.themes buy|reject SYMBOL --theme ... --event YYYY-MM-DD --change ... --why ... --breaks ... --months N --source URL --source URL
+    python -m bot.themes look SYMBOL [SYMBOL...]         price and volume picture
+    python -m bot.themes buy|watch|reject SYMBOL --theme ... --event YYYY-MM-DD --change ... --why ... --breaks ... --months N --source URL --source URL
     python -m bot.themes sell SYMBOL --why ... --source URL
     python -m bot.themes note "what was scanned, what was found"
 
 The ideas come from a daily reading of the news; this file only enforces the rules and keeps the score.
 The ledger is append-only and the whole book is recomputed from it every time. Money without an idea sits in SPY,
-so the difference from SPY comes only from the ideas. Rejected ideas are followed too, to see whether the filter helps.
+so the difference from SPY comes only from the ideas. An idea without unusual volume is watched, and bought only when the
+volume comes. Watched and rejected ideas are followed too, to see whether the waiting and the filter help.
 Nothing is ever sent to a broker.
 """
 from __future__ import annotations
@@ -30,6 +32,7 @@ CAPITAL, SLOTS, PER_THEME, STOP = 10_000.0, 10, 3, 0.70
 STOCK_COST, SPY_COST = 0.001, 0.0002             # per side
 MIN_PRICE, MIN_VOLUME, MIN_DAYS = 5.0, 20e6, 20
 EVENT_DAYS, MAX_RUN, MAX_MONTHS = 30, 0.25, 12   # the change is recent, and the stock has not already jumped
+HOT, WATCH_DAYS = 1.5, 180                       # volume of 10 days against the 120 before them; how long an idea may wait for it
 FIELDS = ("decided_at", "session", "action", "symbol", "theme", "event", "change", "why", "breaks", "months", "sources")
 
 
@@ -51,6 +54,15 @@ def ratios(bars: pd.DataFrame, start: str) -> dict[str, list[float]]:
         return {}
     first = b["open"].iloc[0] * b["factor"].iloc[0]
     return {str(d.date()): [round(o * f / first, 6), round(c * f / first, 6)] for d, o, c, f in zip(b.index, b["open"], b["close"], b["factor"])}
+
+
+def picture(bars: pd.DataFrame, spy: pd.DataFrame) -> dict:
+    """Is something developing? Unusual volume, above the 50-day average, and ahead of SPY over the last 10 days."""
+    c, m, v = bars["close"] * bars["factor"], spy["close"] * spy["factor"], bars["dollar_volume"]
+    back = lambda n: float(c.iloc[-1] / c.iloc[-1 - n] - m.iloc[-1] / m.asof(c.index[-1 - n])) if len(c) > n else float("nan")
+    old = v.iloc[-130:-10]
+    out = {"volume": float(v.tail(10).mean() / old.median()) if len(old) >= 20 else float("nan"), "average50": float(c.iloc[-1] / c.tail(50).mean() - 1), "high": float(c.iloc[-1] / c.tail(252).max() - 1), "d10": back(10), "d63": back(63)}
+    return out | {"signal": out["volume"] >= HOT and out["average50"] > 0 and out["d10"] > 0}
 
 
 def simulate(ideas: list[dict], marks: dict, spy: pd.DataFrame, start: str) -> dict:
@@ -116,7 +128,8 @@ def check(r: dict, ideas: list[dict], book: dict, bars: pd.DataFrame | None, spy
     if not 1 <= int(r["months"]) <= MAX_MONTHS:
         bad.append(f"the horizon must be 1 to {MAX_MONTHS} months")
     age = (today - date.fromisoformat(r["event"])).days
-    if not 0 <= age <= EVENT_DAYS:
+    waited = [x for x in ideas if x["action"] == "watch" and x["symbol"] == r["symbol"] and x["event"] == r["event"] and (today - date.fromisoformat(x["decided_at"][:10])).days <= WATCH_DAYS]
+    if age < 0 or (age > EVENT_DAYS and not (r["action"] == "buy" and waited)):
         bad.append(f"the change happened {age} days ago; allowed 0 to {EVENT_DAYS}")
     if bars is None or len(bars) < MIN_DAYS:
         return bad + ["no price history"]
@@ -126,6 +139,8 @@ def check(r: dict, ideas: list[dict], book: dict, bars: pd.DataFrame | None, spy
         bad.append("price or trading volume too low")
     if r["action"] != "buy":
         return bad
+    if not picture(bars, spy)["signal"]:
+        bad.append("no unusual volume with a rising price yet: write it as watch")
     before = lambda b: (b["close"] * b["factor"])[b.index < r["event"]]
     if len(before(bars)) and len(before(spy)):
         run = (bars["close"] * bars["factor"]).iloc[-1] / before(bars).iloc[-1] - (spy["close"] * spy["factor"]).iloc[-1] / before(spy).iloc[-1]
@@ -150,7 +165,7 @@ def value(state: Path, now: datetime):
     ideas, path = read(state / "ideas.csv"), state / "marks.json"
     saved = json.loads(path.read_text()) if path.exists() else {"start": str(next_open(now)), "marks": {}}
     marks, last = saved["marks"], str(last_complete_session(now))
-    spy = fetch("SPY", "2026-10-01", last)
+    spy = fetch("SPY", "2025-10-01", last)
     if spy is None or str(spy.index[-1].date()) < last:
         raise RuntimeError(f"no SPY price for {last}; nothing was written")
     spy = spy[spy.index <= last]
@@ -188,7 +203,7 @@ def render(ideas, marks, spy, book, notes) -> str:
     if book["failed"]:
         L += [f"**לא נקנו, לא היה מחיר בפתיחה:** {', '.join(book['failed'])}", ""]
     last = book["days"][-1]["session"] if book["days"] else ""
-    waiting = [r for r in ideas if r["session"] > last and r["action"] != "reject"]
+    waiting = [r for r in ideas if r["session"] > last and r["action"] in ("buy", "sell")]
     if waiting:
         L += ["## פקודות לפתיחה הבאה", ""] + [f"- {'לקנות' if r['action'] == 'buy' else 'למכור'} **{r['symbol']}** ב-{r['session']}: {clean(r['why'])}" for r in waiting] + [""]
     L += ["## מוחזקות", ""]
@@ -200,8 +215,12 @@ def render(ideas, marks, spy, book, notes) -> str:
     if book["closed"]:
         L += ["", "## נמכרו", "", "| מניה | מגמה | תוצאה | SPY באותו זמן | יצאה | סיבה |", "|---|---|---|---|---|---|"]
         L += [f"| {p['symbol']} | {clean(p['theme'])} | {pct(p['ratio'] - 1)} | {pct(p['spy'] - 1)} | {p['left']} | {WHY_OUT[p['reason']]} |" for p in book["closed"]]
+    bought = {(r["symbol"], r["event"]) for r in ideas if r["action"] == "buy"}
+    wait = [r for r in ideas if r["action"] == "watch" and (r["symbol"], r["event"]) not in bought]
+    if wait:
+        L += ["", "## מחכות לווליום", ""] + [f"- **{r['symbol']}**, {clean(r['theme'])}, מ-{r['decided_at'][:10]}" for r in wait]
     L += ["", "## האם הסינון שווה משהו?", "", "| | כמות | ממוצע מול SPY | ניצחו את SPY |", "|---|---|---|---|"]
-    for a, name in (("buy", "רעיונות שנקנו"), ("reject", "רעיונות שנדחו")):
+    for a, name in (("buy", "רעיונות שנקנו"), ("watch", "מהרגע שנכנסו למעקב"), ("reject", "רעיונות שנדחו")):
         x = followed(ideas, marks, spy, a)
         L.append(f"| {name} | {len(x)} | {pct(sum(x) / len(x)) if x else '-'} | {f'{sum(v > 0 for v in x)}' if x else '-'} |")
     L += ["", "עד 30 רעיונות סגורים ושנה של מעקב, אין כאן מסקנה.", ""]
@@ -209,7 +228,7 @@ def render(ideas, marks, spy, book, notes) -> str:
     if rows:
         L += ["## רעיונות אחרונים", ""]
         for r in rows:
-            L += [f"### {r['symbol']} - {({'buy': 'נקנה', 'reject': 'נדחה', 'sell': 'נמכר'})[r['action']]}, {r['decided_at'][:10]}", ""] + [f"- **{t}:** {r[k]}" for t, k in (("מגמה", "theme"), ("מה השתנה", "change"), ("למה", "why"), ("מה ישבור את זה", "breaks")) if r[k]] + ["- **מקורות:** " + ", ".join(f"[{urlparse(u).netloc.removeprefix('www.')}]({u})" for u in r["sources"].split()), ""]
+            L += [f"### {r['symbol']} - {({'buy': 'נקנה', 'watch': 'במעקב', 'reject': 'נדחה', 'sell': 'נמכר'})[r['action']]}, {r['decided_at'][:10]}", ""] + [f"- **{t}:** {r[k]}" for t, k in (("מגמה", "theme"), ("מה השתנה", "change"), ("למה", "why"), ("מה ישבור את זה", "breaks")) if r[k]] + ["- **מקורות:** " + ", ".join(f"[{urlparse(u).netloc.removeprefix('www.')}]({u})" for u in r["sources"].split()), ""]
     if notes:
         L += ["## יומן הסריקות", ""] + [f"- {n['at'][:10]}: {n['note']}" for n in notes[-14:][::-1]] + [""]
     return "\n".join(L)
@@ -217,17 +236,24 @@ def render(ideas, marks, spy, book, notes) -> str:
 
 def main(argv=None, state: Path = STATE, now: datetime | None = None) -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("command", choices=("report", "buy", "reject", "sell", "note"))
-    p.add_argument("what", nargs="?", default="")
+    p.add_argument("command", choices=("report", "look", "buy", "watch", "reject", "sell", "note"))
+    p.add_argument("what", nargs="*", default=[])
     for name in ("theme", "event", "change", "why", "breaks"):
         p.add_argument(f"--{name}", default="")
     p.add_argument("--months", type=int, default=0)
     p.add_argument("--source", action="append", default=[])
     a, now = p.parse_args(argv), now or datetime.now(timezone.utc)
+    names, a.what = a.what, " ".join(a.what)
     ideas, marks, spy, book = value(state, now)
     at = now.isoformat(timespec="seconds")
     if a.command == "note":
         append_csv(state / "scans.csv", [{"at": at, "note": a.what}])
+    elif a.command == "look":
+        for s in names or sorted({x["symbol"] for x in ideas if x["action"] == "watch"}):
+            bars = fetch(s.upper(), "2025-10-01", str(last_complete_session(now)))
+            v = picture(bars, spy) if bars is not None and len(bars) >= MIN_DAYS else None
+            print(s.upper(), "no price" if v is None else f"{'SIGNAL' if v['signal'] else 'quiet '} volume x{v['volume']:.1f} | against the 50-day average {v['average50']:+.0%} | from the high {v['high']:+.0%} | against SPY: 10 days {v['d10']:+.0%}, 63 days {v['d63']:+.0%}")
+        return 0
     elif a.command != "report":
         r = dict(zip(FIELDS, (at, str(next_open(now)), a.command, a.what.upper(), a.theme, a.event or str(now.astimezone(NEW_YORK).date()), a.change, a.why, a.breaks, a.months or "", " ".join(a.source))))
         if a.command == "sell":

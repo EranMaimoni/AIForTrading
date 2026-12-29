@@ -48,13 +48,13 @@ def test_a_stock_that_disappears_keeps_its_last_value():
 
 
 def test_rules_refuse_what_they_should():
-    spy = bars([100] * 40, start="2026-11-10"); ok = bars([50] * 40, start="2026-11-10"); empty = {"open": {}, "days": []}; day = date(2027, 1, 4)
+    spy = bars([100] * 40, start="2026-11-10"); rise = [50] * 30 + [51] * 10; heat = [1e8] * 30 + [3e8] * 10; ok = bars(rise, start="2026-11-10", volume=heat); empty = {"open": {}, "days": []}; day = date(2027, 1, 4)
     go = lambda r, ideas=(), b=ok, book=empty: t.check(r, list(ideas), book, b, spy, day)
     assert go(idea()) == []
     assert "two sources" in go(idea() | {"sources": "https://a.com/1 https://www.a.com/2"})[0]
     assert "days ago" in go(idea(event="2026-10-01"))[0] and "days ago" in go(idea(event="2027-02-01"))[0]
-    assert "priced in" in go(idea(event="2026-12-20"), b=bars([50] * 35 + [70] * 5, start="2026-11-10"))[0]
-    assert "volume" in go(idea(), b=bars([50] * 40, start="2026-11-10", volume=1e6))[0]
+    assert "priced in" in go(idea(event="2026-12-20"), b=bars([50] * 35 + [70] * 5, start="2026-11-10", volume=heat))[0]
+    assert "volume too low" in go(idea(), b=bars(rise, start="2026-11-10", volume=1e6))[0]
     assert "one new idea" in " ".join(go(idea(), [idea("BBB")]))
     assert "in this theme" in " ".join(go(idea(session="2027-01-09"), [idea(s, theme="x") for s in "BCD"]))
     assert "full" in " ".join(go(idea(session="2027-01-09"), [idea(s, theme=s) for s in "BCDEFGHIJK"]))
@@ -63,8 +63,20 @@ def test_rules_refuse_what_they_should():
 
 def test_the_order_is_for_an_open_that_has_not_happened(tmp_path, monkeypatch):
     now = datetime(2027, 1, 5, 22, tzinfo=timezone.utc)
-    monkeypatch.setattr(t, "fetch", lambda s, a, b: bars([100] * 41, start="2026-11-10"))
+    monkeypatch.setattr(t, "fetch", lambda s, a, b: bars([100] * 31 + [100 if s == "SPY" else 101] * 10, start="2026-11-10", volume=[1e8] * 31 + [3e8] * 10))
     args = ["buy", "aaa", "--theme", "x", "--event", "2027-01-04", "--change", "c", "--why", "w", "--breaks", "b", "--months", "3", "--source", "https://a.com", "--source", "https://b.com"]
     assert t.main(args, tmp_path, now) == 0 and t.read(tmp_path / "ideas.csv")[0]["session"] == "2027-01-06"
     assert t.main(args, tmp_path, now) == 1 and len(t.read(tmp_path / "ideas.csv")) == 1
     assert t.main(["note", "quiet day"], tmp_path, now) == 0 and "quiet day" in (tmp_path / "REPORT.md").read_text()
+
+
+def test_a_quiet_stock_waits_for_volume_and_may_then_be_bought_late():
+    spy = bars([100] * 40, start="2026-11-10"); quiet = bars([50] * 40, start="2026-11-10"); empty = {"open": {}, "days": []}
+    hot = bars([50] * 30 + [51] * 10, start="2026-11-10", volume=[1e8] * 30 + [3e8] * 10); falling = bars([50] * 30 + [49] * 10, start="2026-11-10", volume=[1e8] * 30 + [3e8] * 10)
+    assert "write it as watch" in t.check(idea(), [], empty, quiet, spy, date(2027, 1, 4))[0]
+    assert "write it as watch" in t.check(idea(), [], empty, falling, spy, date(2027, 1, 4))[0]
+    assert t.check(idea(action="watch"), [], empty, quiet, spy, date(2027, 1, 4)) == []
+    late = date(2027, 4, 1)
+    assert "days ago" in t.check(idea(), [], empty, hot, spy, late)[0]
+    assert t.check(idea(), [idea(action="watch")], empty, hot, spy, late) == []
+    assert "days ago" in t.check(idea(), [idea(action="watch")], empty, hot, spy, date(2027, 9, 1))[0]

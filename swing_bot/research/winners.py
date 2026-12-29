@@ -1,0 +1,9 @@
+"""Descriptive: stocks that rose at least fivefold in three years. How rare, and what did they look like before? Not a trading rule."""
+import numpy as np,pandas as pd,slow_rounds as s
+D=s.D; z=np.load('../data/info.npz',allow_pickle=True); n=list(z['names']); X=z['X']; syms=s.P['syms']; Cv=s.C.values; T=len(s.d); out=[]
+for day in ('2019-07-01','2020-01-01','2020-07-01','2021-01-01','2021-07-01','2022-01-01','2022-07-01','2023-01-01','2023-07-01','2023-12-15'):
+    w=np.searchsorted(D.week_date,pd.Timestamp(day)); t=D.rows[w]; e=min(T-1,t+756); r=np.arange(D.start[w],D.start[w+1]); i=D.i[r]; m=Cv[e,i]/Cv[t,i]; h=s.hair[i]; dead=s.LAST[i]<e-5; m=np.where(dead,m*(1-h),m); f=pd.DataFrame({'m':m,'day':day,'sym':syms[i],'growth':s.Z['growth'][r],'value':s.Z['value'][r],'quality':s.Z['quality'][r],'trend':s.T[r],'revisions':X[r,n.index('rev12')],'spy':D.spy[e]/D.spy[t]}); out.append(f)
+f=pd.concat(out); f=f[np.isfinite(f.m)]; base=(f.m>=5).mean(); print('observations',len(f),'>=5x %.1f%%'%(100*base),'lost half or more %.0f%%'%(100*(f.m<=.5).mean()),'beat SPY %.0f%%'%(100*(f.m>f.spy).mean()),'median x%.2f mean x%.2f'%(f.m.median(),f.m.mean())); print({k:(int((g.m>=5).sum()),g[g.m>=5].sort_values('m',ascending=False).sym.head(8).tolist()) for k,g in f.groupby('day')})
+q=lambda c:f.groupby('day')[c].rank(pct=True)
+G={'fast growth (top fifth)':q('growth')>.8,'forecasts rising (top fifth)':q('revisions')>.8,'strong trend (top fifth)':q('trend')>.8,'expensive (top fifth)':q('value')<.2,'cheap (top fifth)':q('value')>.8,'growth+forecasts+trend, top 30% each':(q('growth')>.7)&(q('revisions')>.7)&(q('trend')>.7)}
+for k,g in G.items(): h=f[g]; print('%-40s n %d  5x %.1f%%  halved %.0f%%  beat SPY %.0f%%  median x%.2f mean x%.2f'%(k,len(h),100*(h.m>=5).mean(),100*(h.m<=.5).mean(),100*(h.m>h.spy).mean(),h.m.median(),h.m.mean()),'share of the 5x found %.0f%%'%(100*(h.m>=5).sum()/(f.m>=5).sum()))
