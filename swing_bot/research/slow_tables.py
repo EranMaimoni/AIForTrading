@@ -1,0 +1,9 @@
+"""Financial statements from DoltHub: coverage, and how the cash flow of a quarter is reported. No returns."""
+import numpy as np,pandas as pd,json
+R=lambda t:pd.read_csv(f'../data/csv/{t}.csv',keep_default_na=False,na_values=[''],parse_dates=['date'])
+T={k:R(k) for k in('income_statement','balance_sheet_assets','balance_sheet_liabilities','balance_sheet_equity','cash_flow_statement')}
+for k,t in T.items(): print(k,len(t),'symbols',t.act_symbol.nunique(),'dup',int(t.duplicated(['act_symbol','date','period']).sum()),'quarters by year',t[t.period=='Quarter'].groupby(t.date.dt.year).act_symbol.nunique().to_dict()); print('   years',t[t.period=='Year'].groupby(t.date.dt.year).act_symbol.nunique().to_dict())
+c=T['cash_flow_statement']; print(c[(c.act_symbol=='MSFT')&(c.date>='2022-06-01')][['date','period','net_income','net_cash_from_operating_activities','property_and_equipment']].tail(12).to_string()); i=T['income_statement']; print(i[(i.act_symbol=='MSFT')&(i.date>='2022-06-01')][['date','period','sales','gross_profit','net_income']].tail(12).to_string())
+z=np.load('../data/info.npz',allow_pickle=True); d=pd.DatetimeIndex(z['dates'])[z['rows']]; p=np.load('../data/panel_info.npz',allow_pickle=True); syms=p['syms']; col=json.load(open('../data/columns.json')); inv={x:s for s,v in col.items() for x in v}; q=i[i.period=='Quarter']; last=q.groupby('act_symbol').date.apply(lambda x:np.sort(x.values)).to_dict()
+for y in range(2018,2027):
+    w=np.flatnonzero(d.year==y)[len(np.flatnonzero(d.year==y))//2]; k=z['i'][np.searchsorted(z['w'],w):np.searchsorted(z['w'],w+1)]; t=np.datetime64(d[w])-np.timedelta64(75,'D'); n=[sum((last[s]<=t)&(last[s]>t-np.timedelta64(460,'D'))) if (s:=inv.get(syms[j],syms[j])) in last else 0 for j in k]; print(y,'stocks',len(k),'4+ quarters in the last 15 months: %.0f%%'%(100*np.mean(np.array(n)>=4)))
