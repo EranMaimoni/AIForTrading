@@ -63,3 +63,19 @@ def test_no_look_ahead():
     for f in FIELDS:
         q.values[f][-19:] = 12345.0
     pd.testing.assert_frame_equal(snapshot(p, day, CFG), snapshot(q, day, CFG))
+
+
+def test_a_split_that_yahoo_has_not_applied_to_older_prices():
+    """The older prices are still the quoted ones: they must not be multiplied again, and the return over the split is normal."""
+    day = lambda d: int(pd.Timestamp(d + " 14:30").timestamp())
+    days = ["2026-11-12", "2026-11-13", "2026-11-16", "2026-11-17"]
+
+    def chart(prices):
+        q = {k: list(prices) for k in ("open", "high", "low", "close")} | {"volume": [1000] * 4}
+        return {"meta": {"gmtoffset": -18000}, "timestamp": [day(d) for d in days], "indicators": {"quote": [q], "adjclose": [{"adjclose": list(prices)}]},
+                "events": {"splits": {"x": {"date": day("2026-11-16"), "numerator": 4, "denominator": 1}}}}
+
+    for prices in ([80.0, 79.0, 19.5, 19.0], [20.0, 19.75, 19.5, 19.0]):          # not adjusted, adjusted
+        f = parse(chart(prices))
+        assert f["close"].round(2).tolist() == [80.0, 79.0, 19.5, 19.0] and f["split"].tolist() == [1, 1, 4, 1]
+        assert (f["close"] * f["factor"]).round(3).tolist() == [20.0, 19.75, 19.5, 19.0]

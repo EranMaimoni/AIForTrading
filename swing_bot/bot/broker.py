@@ -48,7 +48,7 @@ class Rules:
     stop_atr: float
     target_atr: float
     trail_atr: float
-    max_sessions: int
+    max_sessions: int     # 0 = no limit
     commission: float
 
 
@@ -108,13 +108,17 @@ class Book:
         return closed
 
     # ------------------------------------------------------------------ the weekly decision
-    def maintain(self, atr_of) -> None:
-        """At a decision close: schedule time exits and ratchet trailing stops (never down)."""
+    def maintain(self, atr_of, keep: set[str] | None = None) -> None:
+        """At a decision close: schedule exits and ratchet trailing stops (never down).
+
+        With `keep`, a stock that is no longer in it is sold."""
         for p in self.positions:
             if p.missing:                       # halted today: reviewed at the next decision
                 continue
-            if p.sessions_held >= self.rules.max_sessions:
+            if self.rules.max_sessions and p.sessions_held >= self.rules.max_sessions:
                 p.exit_reason = "time"
+            elif keep is not None and p.symbol not in keep:
+                p.exit_reason = "rank"
             elif self.rules.trail_atr:
                 atr = atr_of(p.symbol)
                 if atr:

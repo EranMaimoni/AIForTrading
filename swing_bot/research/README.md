@@ -1,0 +1,21 @@
+# סקריפטי המחקר
+
+הקוד שהפיק את המספרים ב-[`RESEARCH.md`](../RESEARCH.md). הבוט עצמו לא משתמש בו. היחיד שנחוץ לבדיקות האוטומטיות הוא `engine2.py`.
+
+**הנתונים לא נמצאים כאן**: הם כבדים, והרישיון שלהם הוא לשימוש אישי. הסקריפטים קוראים וכותבים בתיקייה `swing_bot/data/` ומריצים אותם מתוך `swing_bot/research/`. בנוסף ל-`requirements.txt` צריך `pyarrow`, `lightgbm` ו-`scikit-learn`.
+
+| שלב | קבצים |
+|---|---|
+| הורדה: מחירים מ-Yahoo, מניות שנמחקו ורשימות Zacks מ-DoltHub | `dl_*.py`, `yahoo.py`, `dolt.py` |
+| סיווג סימולים, חברות שנמחקו, סימולים שמוחזרו | `classify.py`, `mkdead.py`, `addreuse.py`, `target.py`, `mkpx.py` |
+| טבלת המחירים ואינדיקטורים | `panel.py`, `full.py`, `load.py`, `feats.py`, `dec.py` |
+| מנועי סימולציה | `engine.py` (יומי), `engine2.py` (החלטה שבועית, הרבה תיקים במקביל) |
+| איתותים מוכרים, תיקים, למידת מכונה, תזמון המדד | `ev1.py`, `p1.py`, `mlfeat.py` + `mkds.py` + `wf.py`, `etf.py`, `spmo.py` |
+| רשימת Strong Buy | `zk.py`, `wk.py`, `p2.py`, `p3.py` |
+| סיבוב 1: 28 שנות מחירים, הטענות של Zuckerman, האסטרטגיה הדינמית | `rounds*.py`, `timing.py` |
+| סיבוב 2: מידע על החברות, כולל תיקוני הנתונים | `info_*.py` |
+| סיבוב 3: סקטורים וקרנות סל | `sector_*.py` |
+| השוואת הבוט החי למחקר | `parity_*.py`, `replay_run.py` |
+| הכללים הקפואים, בדיקת 2026 והמספרים הסופיים | `final.py`, `holdout.py`, `repnum.py`, `gate.py`, `curves.py` |
+
+`holdout.py` הורץ פעם אחת בלבד, אחרי commit `566ac7c`. מאז 2026 כבר לא יכולה לשמש כבדיקה נקייה.

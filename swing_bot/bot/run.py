@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import dynamic, report, strategy, zacks
+from . import company, dynamic, report, strategy, zacks
 from .broker import Book, Order, Rules
 from .indicators import snapshot
 from .prices import load_panel
@@ -59,11 +59,12 @@ def week_of(d) -> str:
 
 def new_state(cfg: dict) -> dict:
     rules = Rules(**cfg["rules"], commission=cfg["costs"]["commission"])
-    names = list(cfg["books"]) + [f"{g}-{k:03d}" for g, spec in cfg["groups"].items() for k in range(1, spec["count"] + 1)]
+    own = {name: Rules(**cfg["rules"] | spec.get("rules", {}), commission=cfg["costs"]["commission"]) for name, spec in cfg["books"].items()}
+    names = list(own) + [f"{g}-{k:03d}" for g, spec in cfg["groups"].items() for k in range(1, spec["count"] + 1)]
     return {
         "version": cfg["version"], "last_session": None, "last_decision_week": None, "decisions": 0,
         "late_decisions": 0, "weeks_without_list": 0, "benchmark": None, "group_trades": {}, "learned": None,
-        "books": [Book(name, float(cfg["capital"]), rules).to_dict() for name in names],
+        "books": [Book(name, float(cfg["capital"]), own.get(name, rules)).to_dict() for name in names],
     }
 
 
@@ -143,11 +144,16 @@ def decide(state: dict, books: list[Book], cfg: dict, panel, spy, now: datetime,
     snap = snapshot(panel, last, cfg)
     entry = str(next_open(now))
     lists = zacks.snapshots(last, LIST_DAYS)                     # only lists dated before the decision day
-    ranking_day, strong = zacks.newest(lists, last)
-    snap["strong_buy"] = snap.index.isin(strong)
-    if ranking_day is None:
+    try:
+        facts = company.download(last)
+    except ConnectionError as e:
+        facts = None
+        print(e)
+    known = company.score(dynamic.Market(panel, spy, cfg["universe"]["min_price"]), last, facts, panel.values["split"])
+    snap["company_score"] = known.reindex(snap.index)
+    if known.empty:
         state["weeks_without_list"] += 1
-        print("no fresh ranking list: the fixed strategy buys nothing this week")
+        print("no fresh company information: the information strategy neither buys nor sells by score this week")
     scores, learned, info = dynamic.score(panel, spy, last, lambda day: zacks.newest(lists, day)[1], memory, cfg["universe"]["min_price"])
     snap["dynamic_score"] = scores.reindex(snap.index)
     state["learned"] = info
@@ -155,8 +161,9 @@ def decide(state: dict, books: list[Book], cfg: dict, panel, spy, now: datetime,
     stamp = now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     rows = []
     for b in books:
-        b.maintain(lambda s: float(atr.get(s, np.nan)) if atr.get(s, np.nan) > 0 else None)
         spec = cfg["books"].get(b.name)
+        keep = set(known.index[: spec["keep"]]) if spec and spec.get("keep") and len(known) else None
+        b.maintain(lambda s: float(atr.get(s, np.nan)) if atr.get(s, np.nan) > 0 else None, keep)
         if spec is not None:
             order = strategy.ranked(snap, spec)
         else:
@@ -173,7 +180,7 @@ def decide(state: dict, books: list[Book], cfg: dict, panel, spy, now: datetime,
                     "symbol": s, "name": names.get(s, ""), "ref_price": round(float(x.price), 4), "atr": round(float(x.atr), 4),
                     "liquidity_rank": int(x.liquidity_rank), "eligible": len(order),
                     "stocks_scanned": int(snap["traded"].sum()), "liquid": int(snap["liquid"].sum()),
-                    "ranking_date": str(ranking_day.date()) if ranking_day is not None else "",
+                    "ranking_date": str(facts.day.date()) if facts is not None else "",
                 })
     state["late_decisions"] += state["decisions"] > 0 and entry != str(next_session(last))   # the first run starts whenever it starts
     state["decisions"] += 1

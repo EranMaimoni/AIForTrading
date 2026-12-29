@@ -1,5 +1,5 @@
 {
-  "version": "2.0",
+  "version": "3.0",
   "capital": 10000,
   "universe": {
     "min_price": 5,
@@ -19,7 +19,7 @@
   },
   "books": {
     "dynamic": {"label": "דינמי", "rank_by": ["dynamic_score"]},
-    "fixed": {"label": "קבוע", "top_liquid": 500, "strong_buy": true, "rank_by": ["calmness"]}
+    "company": {"label": "מבוסס מידע", "rank_by": ["company_score"], "best": 50, "keep": 200, "rules": {"max_sessions": 0}}
   },
   "groups": {
     "random": {

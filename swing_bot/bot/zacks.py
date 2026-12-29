@@ -10,16 +10,16 @@ import time
 import pandas as pd
 import requests
 
-API = "https://www.dolthub.com/api/v1alpha1/post-no-preference/earnings/master"
+API = "https://www.dolthub.com/api/v1alpha1/post-no-preference/{}/master"
 WINDOW = 14           # days per request: two or three snapshots, safely under the API's 1000-row cap
 MIN_ROWS = 50         # fewer rows than this is a partial upload, not a snapshot
 
 
-def _query(sql: str, tries: int = 8) -> list[dict]:
+def query(sql: str, db: str = "earnings", tries: int = 8) -> list[dict]:
     error = ""
     for attempt in range(tries):
         try:
-            d = requests.get(API, params={"q": sql}, timeout=70).json()
+            d = requests.get(API.format(db), params={"q": sql}, timeout=110).json()
             if d.get("query_execution_status") == "Success":
                 return d["rows"]
             error = f"{d.get('query_execution_status')}: {d.get('query_execution_message', '')[:200]}"
@@ -36,7 +36,7 @@ def snapshots(before, days: int) -> dict[pd.Timestamp, set[str]]:
     out: dict[pd.Timestamp, set[str]] = {}
     while end >= start:
         lo = max(start, end - pd.Timedelta(days=WINDOW - 1))
-        rows = _query(f"select date, act_symbol from rank_score where date>='{lo.date()}' and date<='{end.date()}' and `rank`='Strong Buy'")
+        rows = query(f"select date, act_symbol from rank_score where date>='{lo.date()}' and date<='{end.date()}' and `rank`='Strong Buy'")
         for r in rows:
             out.setdefault(pd.Timestamp(r["date"]), set()).add(r["act_symbol"])
         end = lo - pd.Timedelta(days=1)

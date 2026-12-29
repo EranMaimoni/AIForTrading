@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-REASONS = {"stop": "סטופ", "target": "טייק-פרופיט", "time": "תום הזמן", "delisted": "הפסיקה להיסחר"}
+REASONS = {"stop": "סטופ", "target": "טייק-פרופיט", "time": "תום הזמן", "rank": "הציון ירד", "delisted": "הפסיקה להיסחר"}
 
 
 def _read(path: Path) -> pd.DataFrame:
@@ -150,11 +150,14 @@ def render(state: dict, cfg: dict, state_dir: Path, names: dict) -> str:
             _table(["תנאי", *(cfg["books"][b]["label"] for b in own)],
                    [[checks[own[0]][k][0], *(f"{checks[b][k][1]} {'✅' if checks[b][k][2] else '⬜'}" for b in own)] for k in range(len(checks[own[0]]))]), ""]
     out += learned_text(state["learned"])
+    out += ["## על מה מבוסס התיק השני", "",
+            "תשעה נתונים במשקל שווה: דירוג Zacks, שינויים בתחזיות הרווח וההכנסות, הדוח האחרון והתגובה אליו, דוח קרוב, ומחיר האופציות. "
+            "מניה נמכרת כשהיא יוצאת מ-200 הציונים הגבוהים, או בסטופ או בטייק-פרופיט.", ""]
     for b in own:
         out += account(b, state, cfg, trades, names)
     if not decisions.empty:
         d = decisions.iloc[-1]
         out += [f"בסריקה האחרונה ({d['data_session']}) נבדקו {d['stocks_scanned']} מניות, {d['liquid']} מהן נזילות מספיק.", ""]
     if state["weeks_without_list"]:
-        out += [f"שבועות שבהם רשימת Strong Buy לא הייתה זמינה והתיק הקבוע לא קנה: {state['weeks_without_list']}.", ""]
+        out += [f"שבועות שבהם המידע על החברות לא היה זמין והתיק מבוסס המידע לא קנה: {state['weeks_without_list']}.", ""]
     return "\n".join(out)

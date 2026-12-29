@@ -20,6 +20,7 @@ AASE,Agassi Sports Entertainment Corp. - Common stock
 AAT,"American Assets Trust, Inc."
 AATD,"Serapha Bio, Inc."
 AAUC,Allied Gold Corporation
+AB,AllianceBernstein Holding L.P.
 ABAT,American Battery Technology Company
 ABBV,AbbVie Inc.
 ABCB,Ameris Bancorp
@@ -301,6 +302,7 @@ AMTD,AMTD IDEA Group
 AMTM,"Amentum Holdings, Inc."
 AMTX,"Aemetis, Inc"
 AMWL,American Well Corporation
+AMX,"America Movil, S.A.B. de C.V."
 AMZN,"Amazon.com, Inc."
 AN,"AutoNation, Inc."
 ANAB,"AnaptysBio, Inc."
@@ -373,6 +375,7 @@ ARBB,ARB IOT Group Limited
 ARBE,Arbe Robotics Ltd.
 ARBK,Argo Blockchain plc
 ARCB,ArcBest Corporation
+ARCC,Ares Capital Corporation
 ARCI,Archimedes Tech SPAC Partners III Co.
 ARCL,ARC Group Acquisition I Corp
 ARCO,Arcos Dorados Holdings Inc. Class A Shares
@@ -389,6 +392,7 @@ ARKO,ARKO Corp.
 ARKR,Ark Restaurants Corp.
 ARL,"American Realty Investors, Inc."
 ARLO,"Arlo Technologies, Inc."
+ARLP,"Alliance Resource Partners, L.P."
 ARM,Arm Holdings plc
 ARMK,Aramark
 ARMP,"Armata Pharmaceuticals, Inc."
@@ -545,6 +549,7 @@ AZUL,Azul S.A.
 AZZ,AZZ Inc.
 B,Barrick Mining Corporation
 BA,Boeing Company (The)
+BABA,Alibaba Group Holding Limited
 BAC,Bank of America Corporation
 BACC,Blue Acquisition Corp.
 BAER,"Bridger Aerospace Group Holdings, Inc."
@@ -695,6 +700,7 @@ BIYA,Baiya International Group Inc.
 BJ,"BJ's Wholesale Club Holdings, Inc."
 BJDX,"Bluejay Diagnostics, Inc."
 BJRI,"BJ's Restaurants, Inc."
+BKD,Brookdale Senior Living Inc.
 BKE,"Buckle, Inc. (The)"
 BKKT,"Bakkt, Inc."
 BKNG,Booking Holdings Inc.
@@ -751,6 +757,7 @@ BNGO,"Bionano Genomics, Inc."
 BNKK,"Bonk, Inc."
 BNL,"Broadstone Net Lease, Inc."
 BNR,Burning Rock Biotech Limited
+BNS,Bank of Nova Scotia
 BNTC,Benitec Biopharma Inc.
 BNTX,BioNTech SE
 BNY,The Bank of New York Mellon Corporation
@@ -812,9 +819,11 @@ BRZE,"Braze, Inc."
 BSAA,BEST SPAC I Acquisition Corp.
 BSAC,Banco Santander - Chile ADS
 BSBK,Bogota Financial Corp.
+BSBR,Banco Santander Brasil SA
 BSEM,"BioStem Technologies, Inc."
 BSET,"Bassett Furniture Industries, Incorporated"
 BSIN,Big Sky Industrial Inc.
+BSM,"Black Stone Minerals, L.P."
 BSP,Bending Spoons S.p.A.
 BSRR,Sierra Bancorp
 BST,BlackRock Science and Technology Trust
@@ -867,6 +876,7 @@ BXC,Bluelinx Holdings Inc.
 BXDC,Blackstone Digital Infrastructure Trust Inc.
 BXMT,"Blackstone Mortgage Trust, Inc."
 BXP,"BXP, Inc."
+BXSL,Blackstone Secured Lending Fund
 BY,"Byline Bancorp, Inc."
 BYAH,"Park Ha Biological Technology Co., Ltd."
 BYD,Boyd Gaming Corporation
@@ -991,6 +1001,7 @@ CDZI,"Cadiz, Inc."
 CDZIP,"Cadiz, Inc."
 CE,Celanese Corporation
 CECO,CECO Environmental Corp.
+CEG,Constellation Energy Corporation
 CELC,Celcuity Inc.
 CELH,"Celsius Holdings, Inc."
 CELU,Celularity Inc.
@@ -1019,6 +1030,7 @@ CFG,"Citizens Financial Group, Inc."
 CFR,"Cullen/Frost Bankers, Inc."
 CG,The Carlyle Group Inc.
 CGAU,Centerra Gold Inc.
+CGBD,"Carlyle Secured Lending, Inc."
 CGC,Canopy Growth Corporation
 CGCF,Cartesian Growth Corporation IV
 CGEM,"Cullinan Therapeutics, Inc."
@@ -1061,6 +1073,7 @@ CHWY,"Chewy, Inc."
 CHYM,"Chime Financial, Inc."
 CI,The Cigna Group
 CIA,"Citizens, Inc."
+CIB,Grupo Cibest S.A.
 CIEN,Ciena Corporation
 CIFR,Cipher Digital Inc.
 CIG,Comp En De Mn Cemig ADS
@@ -1227,6 +1240,7 @@ CPS,Cooper-Standard Holdings Inc.
 CPSH,CPS Technologies Corp.
 CPSS,"Consumer Portfolio Services, Inc."
 CPT,Camden Property Trust
+CQP,"Cheniere Energy Partners, LP"
 CR,Crane Company
 CRAC,Crown Reserve Acquisition Corp. I
 CRAI,"CRA International,Inc."
@@ -1333,6 +1347,7 @@ CVCO,"Cavco Industries, Inc."
 CVE,Cenovus Energy Inc
 CVEO,Civeo Corporation (Canada)
 CVGI,"Commercial Vehicle Group, Inc."
+CVI,CVR Energy Inc.
 CVKD,"Cadrenal Therapeutics, Inc."
 CVLG,"Covenant Logistics Group, Inc."
 CVLT,"Commvault Systems, Inc."
@@ -1456,6 +1471,7 @@ DJCO,Daily Journal Corp. (S.C.)
 DJT,Trump Media & Technology Group Corp.
 DK,"Delek US Holdings, Inc."
 DKI,DarkIris Inc.
+DKL,"Delek Logistics Partners, L.P."
 DKNG,DraftKings Inc.
 DKS,Dick's Sporting Goods Inc
 DLB,Dolby Laboratories
@@ -1692,6 +1708,7 @@ EQS,"Equus Total Return, Inc."
 EQT,EQT Corporation
 EQX,Equinox Gold Corp.
 ERAS,"Erasca, Inc."
+ERIC,Ericsson
 ERIE,Erie Indemnity Company
 ERII,"Energy Recovery, Inc."
 ERNA,Ernexa Therapeutics Inc.
@@ -1715,6 +1732,7 @@ ESS,"Essex Property Trust, Inc."
 ESTA,Establishment Labs Holdings Inc.
 ESTC,Elastic N.V.
 ESYN,EnerSyn Global Inc.
+ET,Energy Transfer LP
 ETD,Ethan Allen Interiors Inc.
 ETN,"Eaton Corporation, PLC"
 ETO,Eaton Vance Tax-Advantage Global Dividend Opp
@@ -1815,6 +1833,7 @@ FDMM,Freedom Metals Acquisition Corp.
 FDMT,"4D Molecular Therapeutics, Inc."
 FDS,FactSet Research Systems Inc.
 FDSB,"Fifth District Bancorp, Inc."
+FDUS,Fidus Investment Corporation
 FDVS,Foodverse Holding Limited
 FDX,FedEx Corporation
 FDXF,"FedEx Freight Holding Company, Inc."
@@ -1903,6 +1922,7 @@ FMC,FMC Corporation
 FMFC,Kandal M Venture Limited - Class A ordinary Shares
 FMNB,Farmers National Banc Corp.
 FMND,Formind Group Inc.
+FMS,Fresenius Medical Care AG
 FMST,Foremost Clean Energy Ltd.
 FMX,Fomento Economico Mexicano S.A.B. de C.V.
 FN,Fabrinet
@@ -2026,6 +2046,7 @@ GAU,Galiano Gold Inc.
 GAUZ,Gauzy Ltd.
 GBC,"Georgia Banking Company, Inc."
 GBCI,"Glacier Bancorp, Inc."
+GBDC,"Golub Capital BDC, Inc."
 GBFH,GBank Financial Holdings Inc.
 GBLI,"Global Indemnity Group, LLC"
 GBR,"New Concept Energy, Inc"
@@ -2100,6 +2121,7 @@ GIX,GigCapital9 Corp.
 GIXI,Gix Internet Ltd.
 GKOS,Glaukos Corporation
 GL,Globe Life Inc.
+GLAD,Gladstone Capital Corporation
 GLAS,Glass House Brands Inc. Subordinate Voting Shares
 GLBE,Global-E Online Ltd. - ordinary shares
 GLBS,Globus Maritime Limited
@@ -2112,6 +2134,7 @@ GLND,Greenland Energy Company
 GLNG,Golar LNG Limited
 GLOB,Globant S.A.
 GLOO,"Gloo Holdings, Inc."
+GLP,Global Partners LP
 GLPI,"Gaming and Leisure Properties, Inc."
 GLRE,"Greenlight Reinsurance, Ltd."
 GLSI,"Greenwich LifeSciences, Inc. - Common stock"
@@ -2625,6 +2648,7 @@ ITRG,Integra Resources Corp.
 ITRI,"Itron, Inc."
 ITRN,Ituran Location and Control Ltd.
 ITT,ITT Inc.
+ITUB,Itau Unibanco Banco Holding SA
 ITW,Illinois Tool Works Inc.
 IVA,Inventiva S.A. - American Depository Shares
 IVAI,Ives Ultra AI Opportunities Inc.
@@ -2773,6 +2797,7 @@ KNX,Knight-Swift Transportation Holdings Inc.
 KO,Coca-Cola Company (The)
 KOD,Kodiak Sciences Inc
 KODK,Eastman Kodak Company Common New
+KOF,Coca Cola Femsa S.A.B. de C.V.
 KOP,Koppers Holdings Inc.
 KOPN,Kopin Corporation
 KOS,Kosmos Energy Ltd.
@@ -2791,6 +2816,7 @@ KRNT,Kornit Digital Ltd.
 KRNY,Kearny Financial
 KRO,Kronos Worldwide Inc
 KROS,"Keros Therapeutics, Inc. - common stock"
+KRP,Kimbell Royalty Partners
 KRRO,"Korro Bio, Inc."
 KRSA,"Korsana Biosciences, Inc."
 KRSP,Rice Acquisition Corporation 3
@@ -3127,6 +3153,7 @@ MFA,"MFA Financial, Inc."
 MFC,Manulife Financial Corporation
 MFG,"Mizuho Financial Group, Inc. Sponosred ADR (Japan)"
 MFI,mF International Limited
+MFIC,MidCap Financial Investment Corporation
 MFIN,Medallion Financial Corp.
 MFP,"Midera Food Processing, Inc."
 MG,Mistras Group Inc
@@ -3198,6 +3225,7 @@ MNDY,monday.com Ltd.
 MNKD,MannKind Corporation
 MNOV,"MediciNova, Inc."
 MNPR,Monopar Therapeutics Inc.
+MNR,Mach Natural Resources LP
 MNRO,"Monro, Inc."
 MNSB,"MainStreet Bancshares, Inc."
 MNSBP,"MainStreet Bancshares, Inc."
@@ -3228,6 +3256,7 @@ MPAA,"Motorcar Parts of America, Inc."
 MPB,Mid Penn Bancorp
 MPC,Marathon Petroleum Corporation
 MPLT,"MapLight Therapeutics, Inc."
+MPLX,MPLX LP
 MPT,"Medical Properties Trust, Inc. common stock"
 MPTI,"M-tron Industries, Inc."
 MPU,Mega Matrix Inc.
@@ -3260,6 +3289,7 @@ MSB,Mesabi Trust
 MSBI,"Midland States Bancorp, Inc."
 MSC,"Studio City International Holdings Limited American depositary shares, each representing four  Class A ordinary shares"
 MSCI,MSCI Inc.
+MSDL,Morgan Stanley Direct Lending Fund
 MSEX,Middlesex Water Company
 MSFT,Microsoft Corporation
 MSGE,Madison Square Garden Entertainment Corp.
@@ -3407,6 +3437,7 @@ NFLX,"Netflix, Inc."
 NG,NovaGold Corp Voting
 NGEN,NervGen Pharma Corp. - Common stock
 NGG,"National Grid Transco, PLC National Grid PLC (NEW)"
+NGL,NGL ENERGY PARTNERS LP
 NGNE,Neurogene Inc.
 NGS,"Natural Gas Services Group, Inc."
 NGVC,"Natural Grocers by Vitamin Cottage, Inc."
@@ -3418,6 +3449,7 @@ NHP,"National Healthcare Properties, Inc."
 NHTC,Natural Health Trends Corp.
 NI,NiSource Inc
 NIC,Nicolet Bankshares Inc.
+NICE,NICE Ltd
 NICM,Nicola Mining Inc.
 NIKI,"Niki BioSolutions, Inc."
 NINE,"Nine Energy Service, Inc."
@@ -3603,6 +3635,7 @@ OCG,Oriental Culture Holding LTD
 OCGN,"Ocugen, Inc."
 OCLT,OceanLight Acquisition Corporation
 OCS,Oculis Holding AG - Ordinary shares
+OCSL,Oaktree Specialty Lending Corporation
 OCTV,Octave Intelligence plc
 OCUL,"Ocular Therapeutix, Inc."
 ODC,Oil-Dri Corporation Of America
@@ -3644,6 +3677,7 @@ OLN,Olin Corporation
 OLOX,Olenox Industries Inc.
 OLP,"One Liberty Properties, Inc."
 OM,"Outset Medical, Inc."
+OMAB,Grupo Aeroportuario del Centro Norte S.A.B. de C.V.
 OMC,Omnicom Group Inc.
 OMCL,"Omnicell, Inc."
 OMDA,"Omada Health, Inc."
@@ -3740,6 +3774,7 @@ OXY,Occidental Petroleum Corporation
 OYSE,Oyster Enterprises II Acquisition Corp
 OZK,Bank OZK
 P,"Everpure, Inc. Class A common stock"
+PAA,"Plains All American Pipeline, L.P."
 PAAC,Proem Acquisition Corp I
 PAAI,"Paradium.AI, Inc."
 PAAS,Pan American Silver Corp.
@@ -3831,10 +3866,12 @@ PETS,"PetMed Express, Inc."
 PETZ,"TDH Holdings, Inc."
 PEW,GrabAGun Digital Holdings Inc.
 PFAI,Pinnacle Food Group Limited
+PFBC,Preferred Bank
 PFE,"Pfizer, Inc."
 PFG,Principal Financial Group Inc
 PFGC,Performance Food Group Company
 PFIS,Peoples Financial Services Corp.
+PFLT,PennantPark Floating Rate Capital Ltd.
 PFS,"Provident Financial Services, Inc"
 PFSA,"Profusa, Inc."
 PFSI,"PennyMac Financial Services, Inc."
@@ -3872,6 +3909,7 @@ PKBK,"Parke Bancorp, Inc."
 PKE,Park Aerospace Corp.
 PKG,Packaging Corporation of America
 PKOH,Park-Ohio Holdings Corp.
+PKX,POSCO HOLDINGS INC.
 PL,Planet Labs PBC
 PLAB,"Photronics, Inc."
 PLAG,Planet Green Holdings Corp.
@@ -3990,6 +4028,7 @@ PRZO,ParaZero Technologies Ltd.
 PS,Pershing Square Inc.
 PSA,Public Storage
 PSBD,Palmer Square Capital BDC Inc.
+PSEC,Prospect Capital Corporation
 PSFE,Paysafe Limited
 PSHG,Performance Shipping Inc.
 PSIG,PS International Group Ltd.
@@ -4495,6 +4534,7 @@ SLND,"Southland Holdings, Inc."
 SLNG,"Stabilis Solutions, Inc."
 SLNH,"Soluna Holdings, Inc."
 SLQT,"SelectQuote, Inc."
+SLRC,SLR Investment Corp.
 SLS,"SELLAS Life Sciences Group, Inc."
 SLSN,"Solesence, Inc. - Common stock"
 SLSR,Solaris Resources Inc.
@@ -4530,6 +4570,8 @@ SNA,Snap-On Incorporated
 SNAL,"Snail, Inc."
 SNAP,Snap Inc.
 SND,"Smart Sand, Inc."
+SNDA,"Sonida Senior Living, Inc."
+SNDK,Sandisk Corporation
 SNDL,SNDL Inc.
 SNDR,"Schneider National, Inc."
 SNDX,"Syndax Pharmaceuticals, Inc."
@@ -4679,11 +4721,13 @@ SUI,"Sun Communities, Inc."
 SUIG,Sui Group Holdings Limited
 SUJA,"Suja Life, Inc."
 SUMA,SUMA Acquisition Corporation
+SUN,Sunoco LP
 SUNB,"Sunbelt Rentals Holdings, Inc."
 SUNE,"SUNation Energy, Inc."
 SUNS,"Sunrise Realty Trust, Inc."
 SUPA,"Superplanet, Inc."
 SUPN,"Supernus, Inc."
+SUPV,Grupo Supervielle S.A.
 SUPX,SuperX AI Technology Limited
 SURG,"SurgePays, Inc."
 SUZ,Suzano S.A.
@@ -4729,6 +4773,7 @@ TAC,TransAlta Corporation
 TACH,Titan Acquisition Corp.
 TACO,Berto Acquisition Corp.
 TACT,TransAct Technologies Incorporated
+TAK,Takeda Pharmaceutical Company Limited
 TAL,TAL Education Group
 TALO,"Talos Energy, Inc."
 TANH,Tantech Holdings Ltd.
@@ -4757,6 +4802,7 @@ TCGX,TCGX Acquisition Corp.
 TCI,"Transcontinental Realty Investors, Inc."
 TCMD,"Tactile Systems Technology, Inc."
 TCOM,Trip.com Group Limited
+TCPC,BlackRock TCP Capital Corp.
 TCRT,"Alaunos Therapeutics, Inc."
 TCRX,"TScan Therapeutics, Inc."
 TCX,Tucows Inc.
@@ -5070,6 +5116,7 @@ URG,Ur Energy Inc
 URGN,UroGen Pharma Ltd.
 URI,"United Rentals, Inc."
 UROY,Uranium Royalty Corp.
+USAC,"USA Compression Partners, LP"
 USAR,"USA Rare Earth, Inc."
 USAS,Americas Gold and Silver Corporation
 USAU,U.S. Gold Corp.
@@ -5101,6 +5148,7 @@ V,Visa Inc.
 VABK,Virginia National Bankshares Corporation
 VAC,Marriott Vacations Worldwide Corporation
 VAI,Valor Energy Incorporated
+VALE,VALE S.A.
 VALN,Valneva SE
 VALU,"Value Line, Inc."
 VANI,"Vivani Medical, Inc."
@@ -5165,6 +5213,7 @@ VLGEA,"Village Super Market, Inc."
 VLN,Valens Semiconductor Ltd.
 VLO,Valero Energy Corporation
 VLOS,Velos Acquisition I Corp. - Class A Ordinary shares
+VLRS,"Controladora Vuela Compania de Aviacion, S.A.B. de C.V."
 VLTO,Veralto Corp
 VLY,Valley National Bancorp
 VMAR,Vision Marine Technologies Inc.
@@ -5182,6 +5231,7 @@ VNOM,"Viper Energy, Inc."
 VNRX,VolitionRX Limited
 VNT,Vontier Corporation
 VNTG,Vantage Corp
+VOD,Vodafone Group Plc
 VOGX,Vogenx Inc
 VOR,Vor Biopharma Inc.
 VOXR,Vox Royalty Corp. - common stock
@@ -5266,6 +5316,7 @@ WEN,Wendy's Company (The)
 WENC,West Enclave Merger Corp.
 WENN,Wen Acquisition Corp
 WERN,"Werner Enterprises, Inc."
+WES,"Western Midstream Partners, LP"
 WEST,Westrock Coffee Company
 WETH,Wetouch Technology Inc.
 WETO,Wetour Robotics Limited
@@ -5387,6 +5438,7 @@ XGPU,"Reliance Global Group, Inc."
 XHG,XChange TEC.INC
 XHLD,"TEN Holdings, Inc."
 XHR,"Xenia Hotels & Resorts, Inc."
+XIFR,"XPLR Infrastructure, LP"
 XIII,Churchill Capital Corp XIII
 XLAB,Exascale Labs Holdings Inc.
 XLO,"Xilio Therapeutics, Inc."

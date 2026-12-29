@@ -77,8 +77,14 @@ def parse(j: dict) -> pd.DataFrame | None:
     for s in (events.get("splits") or {}).values():
         if s.get("numerator") and s.get("denominator"):
             ratio, d = s["numerator"] / s["denominator"], day(s["date"])
-            later_splits[df.index < d] *= ratio
-            on = df.index[df.index >= d]
+            older, on = df.index < d, df.index[df.index >= d]
+            if len(on) and older.any() and abs(np.log(ratio)) > 0.35:
+                jump = np.log(df["open"][on[0]] / df["close"][older].iloc[-1])
+                if abs(jump + np.log(ratio)) < 0.25 * abs(np.log(ratio)):      # Yahoo knows the split but has not adjusted the older prices yet
+                    df.loc[older, "adj"] /= ratio
+                    split[on[0]] *= ratio
+                    continue
+            later_splits[older] *= ratio
             if len(on):
                 split[on[0]] *= ratio
     dividend = pd.Series(0.0, index=df.index)
