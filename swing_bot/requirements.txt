@@ -1,0 +1,7 @@
+numpy>=2.0
+pandas>=2.2
+requests>=2.31
+
+# tests and research only
+pytest>=8.0
+numba>=0.60

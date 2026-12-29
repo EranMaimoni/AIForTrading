@@ -12,10 +12,6 @@ def pool(snap: pd.DataFrame, spec: dict) -> pd.DataFrame:
         ok &= snap["liquidity_rank"] <= spec["top_liquid"]
     if spec.get("strong_buy"):
         ok &= snap["streak"] > 0
-    if spec.get("uptrend"):
-        ok &= snap["price"] > snap["sma200"]
-    if spec.get("min_risk_adjusted_momentum_rank"):
-        ok &= snap["risk_adjusted_momentum_rank"] >= spec["min_risk_adjusted_momentum_rank"]
     return snap[ok]
 
 

@@ -31,22 +31,6 @@ def snapshot(panel: Panel, session, cfg: dict) -> pd.DataFrame:
     close, high, low = quoted_close * factor, panel["high"][upto] * factor, panel["low"][upto] * factor
     traded = quoted_close.notna().iloc[-1]
 
-    # Work on each stock's own trading days so a halted day does not shift the look-back.
-    def nth_last(df: pd.DataFrame, n: int) -> pd.Series:
-        v = df.to_numpy()
-        ok = ~np.isnan(v)
-        from_end = ok[::-1].cumsum(axis=0)[::-1]          # 1 on the last valid row, 2 on the one before...
-        hit = ok & (from_end == n + 1)
-        return pd.Series(np.where(hit.any(axis=0), np.where(hit, v, 0).sum(axis=0), np.nan), index=df.columns)
-
-    def tail_mean(df: pd.DataFrame, n: int) -> pd.Series:
-        v = df.to_numpy()
-        ok = ~np.isnan(v)
-        use = ok & (ok[::-1].cumsum(axis=0)[::-1] <= n)
-        count = use.sum(axis=0)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            return pd.Series(np.where(count == n, np.where(use, v, 0).sum(axis=0) / count, np.nan), index=df.columns)
-
     prev = close.ffill().shift(1)
     true_range = np.maximum(high, prev) - np.minimum(low, prev)
     true_range = true_range.where(close.notna())
@@ -57,10 +41,8 @@ def snapshot(panel: Panel, session, cfg: dict) -> pd.DataFrame:
     out = pd.DataFrame({
         "price": quoted_close.ffill().iloc[-1],
         "atr": atr * scale,
-        "sma200": tail_mean(close, 200) * scale,
         "bars": close.notna().sum(),
         "median_dollar_volume": panel["dollar_volume"][upto].tail(20).median(),
-        "momentum": nth_last(close, 21) / nth_last(close, 252) - 1,
         "volatility": log_return.tail(63).std(ddof=0),
     })
     out["traded"] = traded
@@ -72,8 +54,6 @@ def snapshot(panel: Panel, session, cfg: dict) -> pd.DataFrame:
     )
     liquid_volume = out["median_dollar_volume"].where(out["liquid"])
     out["liquidity_rank"] = liquid_volume.rank(ascending=False, method="first")
-    out["risk_adjusted_momentum"] = out["momentum"] / out["volatility"]
-    top = out["liquidity_rank"] <= cfg["momentum_group"]
-    out["risk_adjusted_momentum_rank"] = out["risk_adjusted_momentum"].where(top).rank(pct=True)
+    out["calmness"] = -out["volatility"]
     out["cost"] = cost_per_side(out["median_dollar_volume"], cfg["costs"]["tiers"])
     return out

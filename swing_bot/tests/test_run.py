@@ -55,12 +55,14 @@ def at(day, hour=22):
 
 def test_orders_are_always_dated_after_the_decision(market, tmp_path):
     cfg, uni, _ = market
-    runner.run(at("2026-12-29", 16), tmp_path, cfg, uni)              # Tuesday, during trading hours: too early
-    assert not (tmp_path / "decisions.csv").exists()
-    runner.run(at("2026-12-30", 16), tmp_path, cfg, uni)              # a late run, after Wednesday's open
+    runner.run(at("2026-12-29", 16), tmp_path, cfg, uni)              # first run, Tuesday during trading hours
     d = pd.read_csv(tmp_path / "decisions.csv")
-    assert set(d.data_session) == {"2026-12-29"} and set(d.entry_session) == {"2026-12-31"}
+    assert set(d.data_session) == {"2026-12-28"} and set(d.entry_session) == {"2026-12-30"}
     assert not (tmp_path / "equity.csv").exists()                      # nothing is back-filled
+    runner.run(at("2027-01-05", 16), tmp_path, cfg, uni)              # Tuesday before the close: too early for the next one
+    assert len(pd.read_csv(tmp_path / "decisions.csv")) == len(d)
+    state = runner.run(at("2027-01-06", 16), tmp_path, cfg, uni)      # a late run, after Wednesday's open
+    assert state["decisions"] == 2 and {o["session"] for b in state["books"] for o in b["orders"]} <= {"2027-01-07"}
 
 
 def test_same_day_rerun_changes_nothing(market, tmp_path):
@@ -118,14 +120,16 @@ def test_streaks_use_only_lists_published_before_the_decision():
     assert runner.zacks.streaks(lists, "2027-02-10", 8) == (None, {})  # too old
 
 
-def test_main_book_prefers_the_longest_streak(market, tmp_path):
-    cfg, uni, _ = market
+def test_books_order_their_candidates_as_configured(market, tmp_path):
+    cfg, uni, frames = market
     now = at("2027-02-02")
     runner.run(now, tmp_path, cfg, uni)
     _, streak = runner.zacks.streaks(runner.zacks.snapshots("2027-02-02", 60), "2027-02-02", cfg["streak_weeks"])
-    chosen = pd.read_csv(tmp_path / "decisions.csv").query("book == 'main'").symbol.tolist()
-    assert len(chosen) == cfg["rules"]["slots"] and all(s in streak for s in chosen)
-    assert min(streak[s] for s in chosen) >= max(streak[s] for s in streak if s not in chosen)
+    picks = pd.read_csv(tmp_path / "decisions.csv").groupby("book").symbol.apply(list)
+    assert all(len(p) == cfg["rules"]["slots"] and set(p) <= set(streak) for p in picks)
+    assert min(streak[s] for s in picks["bold"]) >= max(streak[s] for s in streak if s not in picks["bold"])
+    vol = {s: np.log(frames[s].close.loc[:"2027-02-02"]).diff().tail(63).std() for s in streak}
+    assert max(vol[s] for s in picks["main"]) <= min(vol[s] for s in streak if s not in picks["main"])
 
 
 def test_broken_data_stops_the_run(market, tmp_path, monkeypatch):

@@ -166,8 +166,8 @@ def decide(state: dict, books: list[Book], cfg: dict, panel, now: datetime, last
                     "stocks_scanned": int(snap["traded"].sum()), "liquid": int(snap["liquid"].sum()),
                     "ranking_date": str(ranking_day.date()) if ranking_day is not None else "",
                 })
+    state["late_decisions"] += state["decisions"] > 0 and entry != str(next_session(last))   # the first run starts whenever it starts
     state["decisions"] += 1
-    state["late_decisions"] += entry != str(next_session(last))
     state["last_decision_week"] = week_of(last)
     if state["benchmark"] is None:
         state["benchmark"] = {"start": entry, "shares": None}
@@ -190,7 +190,8 @@ def run(now: datetime, state_dir: Path, cfg: dict, universe: pd.DataFrame, worke
     check_data(panel, spy, failed, len(wanted), last)
     trades, equity = replay(state, books, cfg, panel, spy)
     rows = []
-    if state["last_decision_week"] != week_of(last) and last >= decision_session(last):
+    first = state["decisions"] == 0                 # the very first run does not wait for Tuesday
+    if state["last_decision_week"] != week_of(last) and (first or last >= decision_session(last)):
         rows = decide(state, books, cfg, panel, now, last, names)
     state["books"] = [b.to_dict() for b in books]
     append_csv(state_dir / "trades.csv", trades)

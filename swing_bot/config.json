@@ -1,5 +1,5 @@
 {
-  "version": "1.0",
+  "version": "1.1",
   "capital": 10000,
   "universe": {
     "min_price": 5,
@@ -36,21 +36,20 @@
   },
   "books": {
     "main": {
-      "label": "שדרוגי אנליסטים במניות הגדולות",
+      "label": "רגוע",
+      "top_liquid": 500,
+      "strong_buy": true,
+      "rank_by": [
+        "calmness"
+      ]
+    },
+    "bold": {
+      "label": "גרסה 1.0, שנפסלה בבדיקת 2026",
       "top_liquid": 500,
       "strong_buy": true,
       "rank_by": [
         "streak",
         "median_dollar_volume"
-      ]
-    },
-    "momentum": {
-      "label": "מומנטום במניות הגדולות",
-      "top_liquid": 500,
-      "uptrend": true,
-      "min_risk_adjusted_momentum_rank": 0.8,
-      "rank_by": [
-        "risk_adjusted_momentum"
       ]
     }
   },
@@ -76,6 +75,5 @@
     "min_control_percentile": 80,
     "max_drawdown_pct": 25,
     "min_on_time_pct": 90
-  },
-  "momentum_group": 500
+  }
 }

@@ -22,6 +22,10 @@ def _pct(x: float, digits: int = 1) -> str:
     return f"{x:+.{digits}f}%"
 
 
+def _level(price: float, distance: float) -> str:
+    return f"{price + distance:.2f} ({_pct(100 * distance / price, 0)})" if distance else "-"
+
+
 def max_drawdown(equity: pd.Series, start: float) -> float:
     e = np.r_[start, equity.to_numpy(dtype=float)]
     return 100 * float((e / np.maximum.accumulate(e) - 1).min())
@@ -87,8 +91,7 @@ def render(state: dict, cfg: dict, state_dir: Path, names: dict) -> str:
     if book["orders"]:
         size = book["equity"] / rules["slots"]
         rows = [[f"**{o['symbol']}**", names.get(o["symbol"], ""), f"{o['ref_price']:.2f}", f"{size / o['ref_price']:.2f}",
-                 f"{o['ref_price'] - rules['stop_atr'] * o['atr']:.2f}" if rules["stop_atr"] else "-",
-                 f"{o['ref_price'] + rules['target_atr'] * o['atr']:.2f}" if rules["target_atr"] else "-"] for o in book["orders"]]
+                 _level(o["ref_price"], -rules["stop_atr"] * o["atr"]), _level(o["ref_price"], rules["target_atr"] * o["atr"])] for o in book["orders"]]
         out += [f"## פקודות קנייה לפתיחה של {book['orders'][0]['session']}", "",
                 _table(["מניה", "חברה", "מחיר אחרון", "כמות", "סטופ", "טייק-פרופיט"], rows), "",
                 "הסטופ והטייק מחושבים סופית ממחיר הקנייה בפועל.", ""]
