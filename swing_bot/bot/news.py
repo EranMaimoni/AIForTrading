@@ -1,6 +1,7 @@
 """One reader of the news for all the bots that get news (protocol 27).
 
     python -m bot.news look                      after the nightly run: the headlines of every stock that waits to be bought
+    python -m bot.news look --new                before the open: only what was published since the night
     python -m bot.news verdict SYMBOL KIND --why "..." --source URL-or-headline-number [--date YYYY-MM-DD]     record a fact, and let every bot decide
 
 Who gets news: the main bot, and `informed-NN`, the twins of the random bots `random-NN`. The code collects the headlines
@@ -53,7 +54,7 @@ def waiting(main: dict, league: dict | None, entry: str) -> dict[str, list[str]]
     return out
 
 
-def headlines(symbol: str, since: date) -> list[dict] | None:
+def headlines(symbol: str, since: datetime) -> list[dict] | None:
     """The factual headlines about this one company, newest first. None: the source did not answer."""
     for _ in range(3):
         try:
@@ -65,13 +66,13 @@ def headlines(symbol: str, since: date) -> list[dict] | None:
     return None
 
 
-def chosen(symbol: str, news: list[dict], since: date) -> list[dict]:
+def chosen(symbol: str, news: list[dict], since: datetime) -> list[dict]:
     out, seen = [], set()
     for n in sorted(news, key=lambda n: -n["providerPublishTime"]):
-        day, about, title = datetime.fromtimestamp(n["providerPublishTime"], timezone.utc).date(), n.get("relatedTickers") or [], n["title"].strip()
-        if day >= since and symbol.replace(".", "-") in about and len(set(about)) <= 3 and n["publisher"] not in OPINION and FACT.search(title) and not NOISE.search(title) and title.lower() not in seen:
+        at, about, title = datetime.fromtimestamp(n["providerPublishTime"], timezone.utc), n.get("relatedTickers") or [], n["title"].strip()
+        if at >= since and symbol.replace(".", "-") in about and len(set(about)) <= 3 and n["publisher"] not in OPINION and FACT.search(title) and not NOISE.search(title) and title.lower() not in seen:
             seen.add(title.lower())
-            out.append({"day": str(day), "publisher": n["publisher"], "title": title, "link": n["link"]})
+            out.append({"day": str(at.date()), "publisher": n["publisher"], "title": title, "link": n["link"]})
     return out[:SHOWN]
 
 
@@ -153,33 +154,57 @@ def verdict(symbol: str, kind: str, why: str, source: str, when: str, now: datet
     return apply(now, folder, **places)
 
 
-def look(now: datetime, folder: Path = STATE, trader: Path = T.STATE, league: Path = G.STATE, ask=headlines) -> str:
+def look(now: datetime, folder: Path = STATE, trader: Path = T.STATE, league: Path = G.STATE, ask=headlines, new: bool = False) -> str:
     entry = str(next_open(now))
     want = waiting(T.load(trader / "state.json"), G.load(league / "state.json"), entry)
+    if new:
+        return look_again(now, entry, want, folder, trader, league, ask)
     if not want:
         return f"nothing waits for the open of {entry}"
     folder.mkdir(parents=True, exist_ok=True)
-    read = table(folder / "read.csv", ("entry", "stocks", "flagged", "failed", "symbols"))
+    read = table(folder / "read.csv", ("entry", "looked_at", "stocks", "flagged", "failed", "symbols"))
     known, before = set(want), {}
     for r in read[read["entry"] < entry].itertuples():       # a stock that was read lately: only what is new since then
         before |= {q: r.entry for q in r.symbols.split() if q in known}
-    since = lambda q: max(now.date() - timedelta(days=DAYS), date.fromisoformat(before[q]) - timedelta(days=1) if q in before else date.min)
+    month = now - timedelta(days=DAYS)
+    since = lambda q: max(month, datetime.fromisoformat(before[q]).replace(tzinfo=timezone.utc) - timedelta(days=1)) if q in before else month
     with ThreadPoolExecutor(8) as p:
         found = dict(zip(want, p.map(lambda q: ask(q, since(q)), want)))
     failed = [q for q, h in found.items() if h is None]
     flagged = {q: h for q, h in found.items() if h}
     if not len(read[read["entry"] == entry]):
-        append_csv(folder / "read.csv", [{"entry": entry, "stocks": len(want), "flagged": len(flagged), "failed": len(failed), "symbols": " ".join(sorted(set(want) - set(failed)))}])
+        append_csv(folder / "read.csv", [{"entry": entry, "looked_at": now.astimezone(timezone.utc).isoformat(timespec="seconds"), "stocks": len(want), "flagged": len(flagged), "failed": len(failed), "symbols": " ".join(sorted(set(want) - set(failed)))}])
     (folder / "headlines.json").write_text(json.dumps({"entry": entry, "found": flagged}, ensure_ascii=False))      # not in git
     old = apply(now, folder, trader, league)
     L = [f"{len(want)} stocks wait for the open of {entry}; {len(flagged)} with headlines to read" + (f"; NO ANSWER for {len(failed)}: {' '.join(failed[:20])}" if failed else "")]
     L += [f"standing fact: {r['bot']} drops {r['symbol']} ({r['kind']})" for r in old]
     own = lambda q: any(k in T.SLEEVES for k in want[q])
+    L += lines(flagged, want)
+    L.append("MAIN bot, no suspicious headline (one search each): " + (" ".join(sorted(q for q in want if own(q) and q not in flagged)) or "none"))
+    return "\n".join(L)
+
+
+def lines(flagged: dict, want: dict) -> list[str]:
+    L, own = [], lambda q: any(k in T.SLEEVES for k in want[q])
     for q in sorted(flagged, key=lambda q: (not own(q), q)):
         L.append(f"{q}{' MAIN' if own(q) else ''} ({len(want[q])})")
         L += [f"  {i}. {h['day'][5:]} {h['publisher']}: {h['title'][:140]}" for i, h in enumerate(flagged[q], 1)]
-    L.append("MAIN bot, no suspicious headline (one search each): " + (" ".join(sorted(q for q in want if own(q) and q not in flagged)) or "none"))
-    return "\n".join(L)
+    return L
+
+
+def look_again(now: datetime, entry: str, want: dict, folder: Path, trader: Path, league: Path, ask) -> str:
+    """The second look, shortly before the open: only headlines that came out after the first one."""
+    read = table(folder / "read.csv", ("entry", "looked_at", "symbols"))
+    night = read[read["entry"] == entry]
+    if night.empty:
+        return f"NOT READY: the nightly look for the open of {entry} did not run" if want else f"nothing waits for the open of {entry}"
+    known, since = set(night["symbols"].iloc[-1].split()), datetime.fromisoformat(night["looked_at"].iloc[-1])
+    want = {q: k for q, k in want.items() if q in known}
+    with ThreadPoolExecutor(8) as p:
+        found = dict(zip(want, p.map(lambda q: ask(q, since), want)))
+    failed, flagged = [q for q, h in found.items() if h is None], {q: h for q, h in found.items() if h}
+    (folder / "headlines.json").write_text(json.dumps({"entry": entry, "found": flagged}, ensure_ascii=False))
+    return "\n".join([f"{len(want)} stocks still wait for the open of {entry}; {len(flagged)} with headlines since {since:%Y-%m-%d %H:%M} UTC" + (f"; NO ANSWER for {len(failed)}: {' '.join(failed[:20])}" if failed else "")] + lines(flagged, want))
 
 
 # ---------------------------------------------------------------------- does it help
@@ -234,12 +259,13 @@ def main(argv=None, now: datetime | None = None) -> int:
     ap.add_argument("--why", default="")
     ap.add_argument("--source", default="")
     ap.add_argument("--date", default="")
+    ap.add_argument("--new", action="store_true")
     a, now = ap.parse_args(argv), now or datetime.now(timezone.utc)
     if a.command == "verdict":
         rows = verdict(a.symbol, a.kind, a.why, a.source, a.date, now)
         print("\n".join(f"{r['bot']} drops {r['symbol']}" + (f", takes {r['instead']}" if r["instead"] else "") for r in rows) or "recorded; no bot had to change")
     else:
-        print(look(now) if a.command == "look" else today())
+        print(look(now, new=a.new) if a.command == "look" else today())
     return 0
 
 

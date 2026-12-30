@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
@@ -29,7 +29,7 @@ def test_only_facts_about_the_company_itself_are_shown():
     n = lambda title, pub="Reuters", about=("AAA",), day=20: {"title": title, "publisher": pub, "relatedTickers": list(about), "link": "https://a.b", "providerPublishTime": datetime(2026, 12, day, tzinfo=timezone.utc).timestamp()}
     news = [n("AAA to be acquired by BBB"), n("AAA cuts full-year guidance", day=22), n("AAA is a great stock"), n("AAA to acquire DDD"), n("AAA closes fund"), n("AAA insider sold shares, merger ahead"), n("AAA under investigation", "Zacks"), n("BBB faces a lawsuit", about=("BBB",)), n("AAA recall", day=1),
             n("Five deals: merger mania", about=("AAA", "B", "C", "D"))]
-    assert [h["title"] for h in W.chosen("AAA", news, date(2026, 12, 5))] == ["AAA cuts full-year guidance", "AAA to be acquired by BBB"]
+    assert [h["title"] for h in W.chosen("AAA", news, datetime(2026, 12, 5, tzinfo=timezone.utc))] == ["AAA cuts full-year guidance", "AAA to be acquired by BBB"]
 
 
 def test_an_event_stops_only_a_bot_that_may_still_hold_the_stock():
@@ -84,3 +84,14 @@ def test_a_fact_is_measured_against_the_clean_stocks_of_the_same_night(places):
     panel = {"open": pd.DataFrame(10.0, index=d, columns=c.columns), "close": c, "factor": c * 0 + 1}
     r = W.follow(panel, places["folder"]).iloc[0]
     assert r["return_pct"] == -50 and r["others_pct"] == pytest.approx(20 / 3, abs=0.01) and r["sessions"] == 3
+
+
+def test_the_second_look_asks_only_for_what_is_new_and_still_works_before_the_open(places):
+    asked, morning = {}, datetime(2026, 12, 31, 13, 50, tzinfo=timezone.utc)
+    ask = lambda q, since: asked.update({q: since}) or ([{"day": "2026-12-31", "publisher": "Reuters", "title": "fraud", "link": "https://a.b"}] if q == "BBB" else [])
+    assert W.look(morning, ask=ask, new=True, **places).startswith("NOT READY")
+    W.look(NOW, ask=lambda q, since: [], **places)
+    text = W.look(morning, ask=ask, new=True, **places)
+    assert set(asked) == {"AAA", "BBB", "CCC", "ZZZ"} and set(asked.values()) == {NOW} and "BBB (1)" in text
+    assert W.verdict("BBB", "doubt", "fact", "1", "", morning, **places)[0]["bot"] == "informed-01"
+    assert "nothing waits" in W.look(datetime(2026, 12, 31, 16, tzinfo=timezone.utc), new=True, **places)      # the open has passed
