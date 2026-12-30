@@ -89,6 +89,7 @@ class Book:
             if bar is not None:
                 self._open(o, session, bar["open"])
         self.orders = [o for o in self.orders if o.session > session]
+        self._opened()
 
         value = 0.0
         for p in list(self.positions):
@@ -131,6 +132,9 @@ class Book:
         return {p.symbol for p in self.positions} | {o.symbol for o in self.orders}
 
     # ------------------------------------------------------------------ internals
+    def _opened(self) -> None:
+        """Called once a day after the trades of the open; `trader.Sleeve` invests the idle cash here."""
+
     def _corporate_actions(self, p: Position, bar: dict) -> None:
         if bar["split"] != 1:
             p.shares *= bar["split"]
