@@ -72,12 +72,13 @@ def new_books(random: int = RANDOM) -> dict[str, T.Sleeve]:
         return Rules(slots, stop, target, trail, days, T.COMMISSION)
     b = {f"{w}-{t}": rules(SLOTS, t) for w in WAYS for t in TERMS} | {k: rules(v[2], v[4]) for k, v in FUND_BOTS.items()}
     b |= {k: Rules(*v[0], T.COMMISSION) for k, v in N.PLANS.items()} | {k: Rules(*v, T.COMMISSION) for k, v in N.SCORES.items()}
-    b |= {f"random-{k:02d}": rules(SLOTS, list(TERMS)[k % 3]) for k in range(random)}
+    for k in range(random // 2):                             # twins: the same draw and exits, and only `informed` gets news (protocol 27)
+        b |= {f"random-{k:02d}": rules(SLOTS, list(TERMS)[k % 3]), f"informed-{k:02d}": rules(SLOTS, list(TERMS)[k % 3])}
     return {k: T.Sleeve(k, CAPITAL, r) for k, r in b.items()}
 
 
 def strategies(books) -> list[str]:
-    return [k for k in books if not k.startswith("random-")]
+    return [k for k in books if not k.startswith(("random-", "informed-"))]
 
 
 def order(way: str, x: pd.DataFrame, parts: pd.DataFrame | None) -> pd.Series:
@@ -129,13 +130,15 @@ def decide(books: dict[str, T.Sleeve], x: pd.DataFrame, parts: pd.DataFrame | No
             if more is not None:
                 decide_idea(b, way, x, stocks, more, date.fromisoformat(entry), daily, weekly, stamp, memo)
             continue
-        quick = way == "random" and int(term) % 3 == 0 or term == "short" and way in WAYS and not WAYS[way][2] or way == "funds_dip"
+        quick = way in ("random", "informed") and int(term) % 3 == 0 or term == "short" and way in WAYS and not WAYS[way][2] or way == "funds_dip"
         if not (weekly or quick and daily):
             continue
         keep = None
-        if way == "random":
+        if way in ("random", "informed"):
             rng = np.random.default_rng([int(term), seed])
             s = [pool[i] for i in rng.choice(len(pool), min(len(pool), 40), replace=False)]
+            if way == "informed":
+                memo.setdefault("draw", {})[k] = s           # the next in the draw replaces a stock that the news stops
         elif way in FUND_BOTS:
             _, names, _, how, _ = FUND_BOTS[way]
             f = funds[funds.index.isin(names)]
@@ -261,7 +264,7 @@ def run(market: dict, folder: Path = STATE, write: bool = True) -> dict:
             for c in b.session(str(t.date()), lambda q: bar(q, t), dict(m.loc[t])):
                 n = s["trades"].setdefault(k, [0, 0, 0.0])
                 n[0], n[1], n[2] = n[0] + 1, n[1] + (c["return_pct"] > 0), round(n[2] + c["return_pct"], 3)
-                if not k.startswith("random-"):
+                if not k.startswith(("random-", "informed-")):
                     closed.append(c)
         s["spy"] *= m.loc[t].prod()
         s["last_session"] = str(t.date())
@@ -278,10 +281,13 @@ def run(market: dict, folder: Path = STATE, write: bool = True) -> dict:
     if write:
         T.append_csv(folder / "equity.csv", rows)
         T.append_csv(folder / "trades.csv", closed)
-        out = json.dumps(s | {"books": [compact(b.to_dict()) for b in books.values()]}, separators=(",", ":"))
-        (folder / "state.json").write_text(out)
+        save(s, folder)
         (folder / "REPORT.md").write_text(render(s, folder))
     return s
+
+
+def save(s: dict, folder: Path) -> None:
+    (folder / "state.json").write_text(json.dumps(s | {"books": [compact(b.to_dict()) for b in s["books"].values()]}, separators=(",", ":")))
 
 
 def compact(v):
@@ -306,7 +312,7 @@ def table(e: pd.DataFrame) -> pd.DataFrame:
 
 
 def render(s: dict, folder: Path) -> str:
-    L = ["# הליגה: 70 בוטים על הנייר", "", f"לכל בוט {CAPITAL:,.0f}$ ואסטרטגיה אחרת. 70 בוטים נוספים בוחרים באקראי, כדי לדעת כמה טוב נראה המזל. התחילה בסגירה של {s['started']}. הכללים בפרוטוקולים 24 ו-25, ב-[`PROTOCOL.md`](../../PROTOCOL.md).", ""]
+    L = ["# הליגה: 70 בוטים על הנייר", "", f"לכל בוט {CAPITAL:,.0f}$ ואסטרטגיה אחרת. 35 בוטים נוספים בוחרים באקראי, כדי לדעת כמה טוב נראה המזל, ולכל אחד מהם תאום שמגריל אותן מניות ומקבל גם חדשות. התחילה בסגירה של {s['started']}. הכללים בפרוטוקולים 24-27, ב-[`PROTOCOL.md`](../../PROTOCOL.md).", ""]
     if not (folder / "equity.csv").exists():
         return "\n".join(L + ["עדיין אין תוצאות.", ""])
     e = pd.read_csv(folder / "equity.csv", index_col="date")

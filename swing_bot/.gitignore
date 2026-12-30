@@ -2,3 +2,4 @@ __pycache__/
 .pytest_cache/
 data/
 state/page/report.json
+state/news/headlines.json

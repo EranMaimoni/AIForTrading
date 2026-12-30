@@ -19,7 +19,7 @@ def play(names):
             x=pd.concat([X[t][0],E[t]]).astype({'above200':bool,'traded':bool,'top20':bool,'top60':bool}); p=PT.get(t)
             if first and p is None: p=next((PT[u] for u in range(t,t-8,-1) if u in PT),None)
             G.decide(b,x,p,str(d[t+1].date()),True,p is not None,t,memo=memo); first=False
-    return pd.DataFrame(np.array(eq),index=d[i0:i1],columns=list(b)),{k:(len(v),np.mean(v) if v else 0) for k,v in n.items()}
+    return pd.DataFrame(np.array(eq),index=d[i0:i1],columns=list(b)),{k:(len(v),np.mean(v) if v else 0,v) for k,v in n.items()}
 if __name__=='__main__':
     if sys.argv[1]=='prep':
         I=np.load('../data/info.npz',allow_pickle=True); X9=I['X'][:,:9]; assert tuple(I['names'][:9])==C.SIGNALS,I['names'][:9]

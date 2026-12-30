@@ -11,6 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import league as G
+from . import metrics, news
 from . import trader as T
 from .rules import explain, exits
 
@@ -41,9 +42,11 @@ def build(trader: Path = T.STATE, league: Path = G.STATE) -> dict:
     past = json.loads((league / "past.json").read_text())
     e, tr = csv(trader / "equity.csv"), csv(trader / "trades.csv")
     grow = lambda v: [round(100 * (x / T.CAPITAL - 1), 2) for x in v]
-    names = T.FUNDS
+    names, bills = T.FUNDS, m.get("bills", 0.0)
+    risk = lambda v, spy, t: metrics.measures(v, spy, T.CAPITAL, bills) | metrics.trades(t["return_pct"] if len(t) else [])
     main = {"dates": list(e["date"]) if len(e) else [], "bot": grow(e["trader"]) if len(e) else [], "spy": grow(e["spy"]) if len(e) else [],
             "parts": [{"label": spec["label"], "slots": spec["rules"].slots, "share": spec["share"], "sells": exits(spec["rules"])} | account(m["books"][k], tr) for k, spec in T.SLEEVES.items()]}
+    main["risk"] = [risk(e["trader"], e["spy"], tr), risk(e["spy"], e["spy"], [])] if len(e) else None
     day = m["last_session"]
     main["day"] = day
     held = [(k, p) for k, b in m["books"].items() for p in b.positions]
@@ -59,13 +62,13 @@ def build(trader: Path = T.STATE, league: Path = G.STATE) -> dict:
     bots = []
     for k in G.strategies(books):
         b = books[k]
-        bots.append({"id": k, "name": G.label(k), "family": family(k), **explain(k, b.rules), "live": grow(le[k]) if len(le) else [], **account(b, lt), "past": past["bots"][k]})
+        bots.append({"id": k, "name": G.label(k), "family": family(k), **explain(k, b.rules), "live": grow(le[k]) if len(le) else [], **account(b, lt), "risk": risk(le[k], le["SPY"], lt[lt["book"] == k] if len(lt) else lt) if len(le) else None, "past": past["bots"][k]})
     lucky = [k for k in le if k.startswith("random-")]
     luck = {"best": grow(le[lucky].max(axis=1)), "middle": grow(le[lucky].median(axis=1))} if len(le) else {"best": [], "middle": []}
     symbols = {x[0] for b in bots for x in b["held"]} | {x for b in bots for x in b["wait"]} | {p.symbol for _, p in held}
-    return {"day": s["last_session"] if s else day, "main": main, "dates": list(le["date"]) if len(le) else [], "spy": grow(le["SPY"]) if len(le) else [], "luck": luck, "random": len(lucky) or G.RANDOM,
+    return {"day": s["last_session"] if s else day, "main": main, "dates": list(le["date"]) if len(le) else [], "spy": grow(le["SPY"]) if len(le) else [], "luck": luck, "random": len(lucky) or G.RANDOM // 2, "news": news.summary(),
             "families": FAMILY, "bots": bots, "funds": {k: v for k, v in names.items() if k in symbols},
-            "past": {k: past[k] for k in ("months", "spy", "spy_year", "spy_fall", "random")}}
+            "past": {k: past[k] for k in ("months", "spy", "spy_year", "spy_fall", "spy_risk", "main", "random")}, "spy_risk": risk(le["SPY"], le["SPY"], []) if len(le) else None}
 
 
 if __name__ == "__main__":

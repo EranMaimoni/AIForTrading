@@ -24,6 +24,7 @@ import numpy as np
 import pandas as pd
 
 from . import company
+from . import metrics
 from .broker import Book, Order, Rules
 from .dynamic import Market
 from .indicators import cost_per_side, wilder
@@ -211,6 +212,13 @@ def load(path: Path) -> dict | None:
     return s
 
 
+def followed_by_news(now: datetime) -> set[str]:
+    """Stocks that the news stopped lately: their prices are still needed, also when they are no longer among the most traded."""
+    f = ROOT / "state" / "news" / "verdicts.csv"
+    v = pd.read_csv(f, dtype=str) if f.exists() else pd.DataFrame(columns=["entry", "symbol"])
+    return set(v["symbol"][v["entry"] >= str((now - timedelta(days=95)).date())])
+
+
 def due_now(state: dict, last, entry: str) -> set[str]:
     """Weekly sleeves decide once a week from Tuesday's close on, and at the very first run. The daily sleeve never acts on an old close."""
     out = set()
@@ -233,10 +241,13 @@ def run(now: datetime, folder: Path = STATE, write: bool = True, need_informatio
     state = load(folder / "state.json") or {"started": str(last), "last_session": str(last), "spy": CAPITAL, "decided": {}, "books": new_books()}
     books = state["books"]
     vetoes = pd.read_csv(folder / "vetoes.csv", keep_default_na=False) if (folder / "vetoes.csv").exists() else pd.DataFrame(columns=["symbol"])
-    wanted = sorted(set(liquid(folder, last, universe)) | set(vetoes["symbol"]) | set(FUNDS) | set().union(*(b.held() for b in books.values())))
+    wanted = sorted(set(liquid(folder, last, universe)) | set(vetoes["symbol"]) | followed_by_news(now) | set(FUNDS) | set().union(*(b.held() for b in books.values())))
     start = min(pd.Timestamp(last), pd.Timestamp(state["last_session"])) - timedelta(days=HISTORY_DAYS)
     panel, spy, failed = load_panel(wanted, str(start.date()), str(last), 8)
     check_data(panel, spy, failed, len(wanted), last)
+    bills = fetch("^IRX", str(last - timedelta(days=15)), str(last))
+    if bills is not None and len(bills.dropna(subset=["close"])):
+        state["bills"] = round(float(bills["close"].dropna().iloc[-1]), 2)      # for the Sharpe ratio
 
     trades, equity, m = [], [], moves(spy)
     for t in panel.sessions[panel.sessions > state["last_session"]]:
@@ -371,6 +382,12 @@ def render(state: dict, folder: Path) -> str:
     return "\n".join(L + [""])
 
 
+def risk_line(e: pd.DataFrame, bills: float) -> str:
+    a, b = metrics.measures(e["trader"], e["spy"], CAPITAL, bills), metrics.measures(e["spy"], e["spy"], CAPITAL, bills)
+    line = f"**סיכון:** הנפילה הגדולה {pct(a['fall'], 1)}, במדד {pct(b['fall'], 1)}."
+    return line + (f" שארפ {a['sharpe']:.2f}, במדד {b['sharpe']:.2f}." if a["sharpe"] is not None and b["sharpe"] is not None else f" שארפ יוצג אחרי {metrics.LEAST} ימי מסחר.")
+
+
 def today(state: dict, folder: Path) -> str:
     """The daily message in Hebrew, computed only from the ledger: first the trades, then the comparison (the chart is sent with it)."""
     csv = lambda n: pd.read_csv(folder / n, keep_default_na=False) if (folder / n).exists() else pd.DataFrame()
@@ -391,7 +408,7 @@ def today(state: dict, folder: Path) -> str:
               f"| **הבוט** | {pct(x.trader_day_pct)} | {pct(100 * (total / CAPITAL - 1))} | {total:,.0f}$ |",
               f"| S&P 500 | {pct(x.spy_day_pct)} | {pct(100 * (state['spy'] / CAPITAL - 1))} | {state['spy']:,.0f}$ |",
               f"| **הפרש** | {pct(x.trader_day_pct - x.spy_day_pct)} | {pct(100 * (total - state['spy']) / CAPITAL)} | {total - state['spy']:+,.0f}$ |", "",
-              f"הבוט ניצח ב-{int((e['trader_day_pct'] > e['spy_day_pct']).sum())} מ-{len(e)} ימים.", ""]
+              f"הבוט ניצח ב-{int((e['trader_day_pct'] > e['spy_day_pct']).sum())} מ-{len(e)} ימים.", "", risk_line(e, state.get("bills", 0.0)), ""]
     wait = [f"{name(o.symbol)} {SLEEVES[k]['label']}" for k, b in books.items() for o in b.orders]
     for title, items in (("יימכרו בפתיחה הבאה", [p.symbol for _, p in held if p.exit_reason]), ("ייקנו בפתיחה הבאה", wait)):
         L.append(f"- **{title}:** " + (", ".join(items) or "אין"))
@@ -412,10 +429,11 @@ def main(argv=None, now: datetime | None = None) -> int:
         (STATE / "REPORT.md").write_text(render(load(STATE / "state.json"), STATE))
         return 0
     if a.command == "today":
-        from . import chart, league
+        from . import chart, league, news
         state, table = load(STATE / "state.json"), league.load(league.STATE / "state.json")
         print(today(state, STATE))
         print("\n" + (league.today(table) if table else "הליגה עוד לא התחילה."))
+        print("\n" + news.today())
         picture_file = chart.draw(STATE)
         if picture_file:
             print("chart:", picture_file)
@@ -423,10 +441,13 @@ def main(argv=None, now: datetime | None = None) -> int:
     if a.command == "veto":
         print("cancelled:", veto(a.symbol, a.why, a.source, now))
         return 0
-    from . import league                          # it is built on this module
+    from . import league, news                    # they are built on this module
     table, last = league.load(league.STATE / "state.json"), last_complete_session(now)
     r = run(now, write=a.command == "run", need_information=table is None or league.due(table, last))
     league.run(r["market"], write=a.command == "run")
+    followed = news.follow(r["market"]["panel"])
+    if a.command == "run" and len(followed):
+        followed.to_csv(news.STATE / "followed.csv", index=False)
     print("decided:", sorted(r["due"]) or "nothing due", "| closed trades:", len(r["trades"]))
     for x in r["equity"][-3:]:
         print(f"{x['date']}: trader {x['trader_day_pct']:+.2f}%, SPY {x['spy_day_pct']:+.2f}% | since the start {x['trader'] / CAPITAL * 100 - 100:+.2f}% against {x['spy'] / CAPITAL * 100 - 100:+.2f}%")

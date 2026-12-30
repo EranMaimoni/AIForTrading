@@ -4,7 +4,7 @@ from concurrent.futures import ProcessPoolExecutor
 def old(names):
     import league_rounds as LR; return LR.play(names)
 def new(names):
-    import ideas_rounds as I; e,tr=I.play(names); q=pd.DataFrame(tr,columns=['book','return_pct','symbol','sessions'] if not tr else None); return e,{k:((q.book==k).sum(),q.return_pct[q.book==k].mean()) for k in e}
+    import ideas_rounds as I; e,tr=I.play(names); q=pd.DataFrame(tr,columns=['book','return_pct','symbol','sessions'] if not tr else None); return e,{k:((q.book==k).sum(),q.return_pct[q.book==k].mean(),q.return_pct[q.book==k].tolist()) for k in e}
 if __name__=='__main__':
     from bot import league as G,ideas as N
     n=G.strategies(G.new_books()); A=[k for k in n if k not in G.IDEAS]; B=[k for k in n if k in G.IDEAS]
