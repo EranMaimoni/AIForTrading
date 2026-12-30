@@ -187,14 +187,23 @@ def universe(market: Market, t: int, rank: dict) -> np.ndarray:
     return ok[pd.Series(size).rank(ascending=False).to_numpy() <= TOP] if len(ok) else ok
 
 
-def score(market: Market, session, facts: Facts | None, splits: np.ndarray | None = None) -> pd.Series:
-    """Score of every stock at the close of `session`, best first; empty when the information is missing."""
+def parts(market: Market, session, facts: Facts | None, splits: np.ndarray | None = None) -> pd.DataFrame:
+    """[stock x signal]: the nine signals as ranks without what groups of stocks share; empty when the information is missing."""
     if facts is None:
-        return pd.Series(dtype=float)
+        return pd.DataFrame(columns=SIGNALS, dtype=float)
     t = market.row(session)
     who = universe(market, t, facts.rank)
     if t < BARS - 1 or len(who) < MIN_STOCKS:
-        return pd.Series(dtype=float)
+        return pd.DataFrame(columns=SIGNALS, dtype=float)
     base = market.groups(t, who, market.signals(t, who, set()))
     x = np.nan_to_num(np.column_stack([_rank(v) for v in measure(market, t, facts, who, splits).T]))
-    return pd.Series(_clean(x, base).sum(1), index=market.symbols[who]).sort_values(ascending=False, kind="stable")
+    return pd.DataFrame(_clean(x, base), index=market.symbols[who], columns=SIGNALS)
+
+
+def total(p: pd.DataFrame) -> pd.Series:
+    return p.sum(axis=1).sort_values(ascending=False, kind="stable") if len(p) else pd.Series(dtype=float)
+
+
+def score(market: Market, session, facts: Facts | None, splits: np.ndarray | None = None) -> pd.Series:
+    """Score of every stock at the close of `session`, best first; empty when the information is missing."""
+    return total(parts(market, session, facts, splits))

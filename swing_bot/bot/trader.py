@@ -96,7 +96,7 @@ def measure(close: pd.DataFrame, high: pd.DataFrame, low: pd.DataFrame, volume: 
         "week": r.tail(5).sum() / (vol * 5 ** 0.5), "quarter": r.tail(63).sum() / (vol * 63 ** 0.5),
         "day": last / c.iloc[-2] - 1, "top20": last >= c.tail(20).max(), "top60": last >= c.tail(60).max(),
         "volume1": volume.iloc[-1] / volume.iloc[-21:-1].mean(), "volume10": volume.tail(10).mean() / volume.iloc[-130:-10].mean(),
-        "year": c.iloc[-22] / c.iloc[0] - 1, "over200": last / mean200, "peak": last / c.max(),
+        "year": c.iloc[-22] / c.iloc[0] - 1, "over200": last / mean200, "peak": last / c.max(), "calm": -vol,
     })
     return out.replace([np.inf, -np.inf], np.nan)
 
