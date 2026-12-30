@@ -15,6 +15,7 @@ def table(n=1100):
     x["peak"] = r.uniform(0.3, 1, n)
     x = x.assign(price=50.0, traded=True, bars=253, atr=1.0, money=np.arange(n, 0, -1) * 1e6, above200=True, rsi2=50.0, day=0.04, top20=True, top60=True, volume1=r.uniform(1, 5, n), volume10=r.uniform(1, 3, n))
     f = pd.DataFrame({c: x[c].iloc[0] for c in x}, index=list(T.FUNDS))
+    f["year"] = 0.2
     f["quarter"], f["week"] = np.linspace(0.1, 1, len(f)), np.linspace(-1, -0.1, len(f))
     return pd.concat([x, f]), pd.DataFrame(r.normal(size=(n, 9)), index=x.index, columns=SIGNALS)
 
@@ -60,9 +61,9 @@ def test_random_bots_differ_and_repeat_with_the_same_day():
 def test_between_the_weekly_decisions_only_the_quick_price_bots_act():
     x, parts = table()
     b = G.new_books()
-    G.decide(b, x, None, "2026-01-05", True, False, 7)
+    G.decide(b, x, None, "2026-01-05", True, False, 7, memo={"good": list(x.index)})
     acted = {k for k in G.strategies(b) if b[k].orders}
-    assert acted == {f"{w}-short" for w, v in G.WAYS.items() if not v[2]} | {"funds_dip"}
+    assert acted == {f"{w}-short" for w, v in G.WAYS.items() if not v[2]} | {"funds_dip"} and "burst-short" in acted
 
 
 def test_the_new_score_bots_fill_their_places():
@@ -74,6 +75,21 @@ def test_the_new_score_bots_fill_their_places():
     G.decide(b, x, parts, "2027-01-05", True, True, more=more(x) | {"closes": closes(), "funds": funds}, memo={})
     assert {k for k in b if len(b[k].orders) != 10} == {"january"}
     assert not {o.symbol for v in b.values() for o in v.orders} & set(T.FUNDS)
+
+
+def test_no_stock_is_bought_without_the_other_checks():
+    x, parts = table()
+    b, memo = {"year-medium": G.new_books(0)["year-medium"]}, {}
+    G.decide(b, x, parts, "2026-01-05", True, True, memo=memo)
+    good, bought = set(memo["good"]), {o.symbol for o in b["year-medium"].orders}
+    assert 480 <= len(good) <= 520 and len(bought) == 10 and bought <= good
+    assert bought == set(x.loc[sorted(good), "year"].nlargest(10).index)
+    x["above200"] = False
+    c = {"year-medium": G.new_books(0)["year-medium"]}
+    G.decide(c, x, parts, "2026-01-05", True, True, memo={})
+    assert not c["year-medium"].orders
+    G.decide(c, x.assign(above200=True), None, "2026-01-05", True, True, memo={})
+    assert not c["year-medium"].orders                       # no information yet: it waits
 
 
 def test_a_night_is_played_once_and_the_report_renders(tmp_path, monkeypatch):

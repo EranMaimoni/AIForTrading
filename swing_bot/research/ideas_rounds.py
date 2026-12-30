@@ -35,7 +35,7 @@ class Bars(R.Bars):
             z={c:float(v[t]) for c,v in s.a[k].items()}; return z|{'split':1.,'dividend':0.} if np.isfinite(z['close']) else None
         return bar
 def play(names):
-    T.Sleeve=R.Sim; X=pickle.load(open('../data/trader_x.pkl','rb')); SP=pickle.load(open('../data/trader_spy.pkl','rb')); M=pickle.load(open('../data/ideas_prep.pkl','rb')); bars=Bars(); g=bars.g; b={k:v for k,v in G.new_books().items() if k in names}; i1=d.searchsorted(pd.Timestamp(ALL[1]),side='right'); eq=[]; tr=[]; memo={}
+    T.Sleeve=R.Sim; X=pickle.load(open('../data/trader_x.pkl','rb')); SP=pickle.load(open('../data/trader_spy.pkl','rb')); M=pickle.load(open('../data/ideas_prep.pkl','rb')); PT=pickle.load(open('../data/league_parts.pkl','rb')); bars=Bars(); g=bars.g; b={k:v for k,v in G.new_books().items() if k in names}; i1=d.searchsorted(pd.Timestamp(ALL[1]),side='right'); eq=[]; tr=[]; memo={}
     F=pickle.load(open('../data/ideas_funds.pkl','rb')); C=pd.DataFrame({k:F[k].close*F[k].factor for k in list(N.FUNDS)+['^VIX']}).reindex(F['IEF'].index); C['SPY']=pd.Series(np.cumprod(np.nan_to_num(SP[0]*SP[1],nan=1.)),d).reindex(C.index); off=C.index.get_indexer(d); assert (off>=0).all(); cc=pd.DataFrame(np.where(V,P['c'],np.nan),index=d); me=cc.groupby(d.to_period('M')).last(); mr=me.pct_change(fill_method=None)
     for t in range(i0-1,i1):
         if t>=i0:
@@ -46,7 +46,7 @@ def play(names):
             e=d[t+1]; x=X[t][0].astype({'above200':bool,'traded':bool,'top20':bool,'top60':bool}); w=slice(t-252,t+1); h=lambda k:g[k].iloc[w][list(N.FUNDS)]; more={'closes':C.iloc[off[t]-800:off[t]+1],'funds':T.measure(h('close'),h('high'),h('low'),h('dollar_volume')),'season':None}|M.get(t,{})
             if e.day<=10 and memo.get('season')!=str(e)[:7] and 'season' in b:
                 s=N.same_month(mr.loc[:e.to_period('M')-1,list(x.money.nlargest(500).index)],e.to_period('M')).dropna(); more['season']=s if len(s)>200 else None
-            G.decide(b,x,None,str(e.date()),True,t in M,t,'',more,memo)
+            p=PT.get(t); p=p if p is not None or t!=i0-1 else next((PT[u] for u in range(t,t-8,-1) if u in PT),None); G.decide(b,x,p,str(e.date()),True,t in M,t,'',more,memo)
     return pd.DataFrame(np.array(eq),index=d[i0:i1],columns=list(b)),tr
 if __name__=='__main__':
     if sys.argv[1]=='prep':

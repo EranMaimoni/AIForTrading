@@ -35,7 +35,7 @@ FOMC = tuple(date.fromisoformat(x) for x in """
 # name: (slots, stop, target, trail, longest holding), decided every day?
 MEDIUM, LONG = (10, 5, 10, 5, 60), (10, 5, 0, 5, 252)
 PLANS = {"turn": ((1, 0, 0, 0, 0), True), "summer": ((1, 0, 0, 0, 0), True), "fomc": ((1, 0, 0, 0, 0), True), "fear": ((1, 0, 0, 0, 0), True),
-         "credit": ((1, 0, 0, 0, 0), False), "mix": ((3, 0, 0, 0, 252), False), "goods": ((3, 0, 0, 0, 0), False), "countries": ((3, 0, 0, 0, 252), False)}
+         "credit": ((1, 0, 0, 0, 0), False), "mix": ((3, 0, 0, 0, 0), False), "goods": ((3, 0, 0, 0, 0), False), "countries": ((3, 0, 0, 0, 252), False)}
 SCORES = {"switch": MEDIUM, "buyback": LONG, "turnaround": LONG, "raise": MEDIUM, "payday": (10, 5, 0, 0, 21), "season": (10, 5, 0, 0, 0), "overnight": MEDIUM,
           "gather": MEDIUM, "january": (10, 0, 0, 0, 21), "newcomers": MEDIUM, "giants": (10, 0, 0, 0, 0), "quiet": MEDIUM}
 NEEDS_STATEMENTS = ("buyback", "turnaround")
@@ -58,29 +58,33 @@ def plan(name: str, c: pd.DataFrame, entry: date, held: set[str]) -> list[str]:
     """The funds to hold from the open of `entry`. `c`: adjusted closes of the funds and SPY, and the VIX, up to the decision."""
     c = c.ffill(limit=5)
     last = c.iloc[-1]
+    over = lambda k, n: last[k] > c[k].tail(n).mean()
+    ratio = c["HYG"] / c["IEF"]
+    credit = ratio.iloc[-1] >= ratio.tail(100).mean()
+    rising = lambda k: over(k, 200) and last[k] > c[k].iloc[-64]
     if name == "turn":
         nth, left = month_place(entry)
-        return ["SSO"] if nth <= 3 or left == 0 else []
+        return ["SSO"] if (nth <= 3 or left == 0) and over("SPY", 200) and credit else []
     if name == "summer":
-        return ["IEF"] if 5 <= entry.month <= 10 else []
+        return ["IEF"] if 5 <= entry.month <= 10 and not (over("SPY", 100) and credit) else []
     if name == "fomc":
-        return ["SSO"] if entry in FOMC or next_session(entry) in FOMC else []
+        return ["SSO"] if "SSO" in held and entry in FOMC or (entry in FOMC or next_session(entry) in FOMC) and last[VIX] >= 15 and over("SPY", 200) else []
     if name == "fear":
-        return ["SSO"] if last[VIX] >= 30 or "SSO" in held and not last[VIX] < 20 else []
+        turned = last[VIX] < c[VIX].tail(5).max() and last["SPY"] <= 0.9 * c["SPY"].tail(252).max()
+        return ["SSO"] if last[VIX] >= 30 and turned or "SSO" in held and not last[VIX] < 20 else []
     if name == "credit":
-        r = c["HYG"] / c["IEF"]
-        return ["IEF"] if r.iloc[-1] < r.tail(100).mean() else []
+        return ["IEF"] if not credit and not over("SPY", 50) else []
     if name == "mix":
-        return ["GLD", "TLT"]
+        return [k for k in ("GLD", "TLT") if rising(k)]
     if name == "goods":
         g = c[list(GOODS)]
         year = last[list(GOODS)] / g.iloc[-253] - 1
-        good = year[(year > 0) & (last[list(GOODS)] > g.tail(200).mean())]
+        good = year[(year > 0) & np.array([rising(k) for k in GOODS])]
         return list(good.sort_values(ascending=False).index[:3])
     if name == "countries":
         g = c[list(COUNTRIES)]
         fell = (g.iloc[-1] / g.iloc[-757] - 1).dropna().sort_values()
-        return sorted(held) + [k for k in fell.index if k not in held][: 3 - len(held)]
+        return sorted(held) + [k for k in fell.index if k not in held and rising(k)][: 3 - len(held)]
     raise KeyError(name)
 
 

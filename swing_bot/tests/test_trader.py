@@ -57,13 +57,17 @@ def test_decide_fills_each_sleeve_and_never_buys_a_stock_twice():
     rows = T.decide(books, x, company, "2026-01-05", {"short", "medium", "long"})
     names = [r["symbol"] for r in rows]
     assert [len(b.orders) for b in books.values()] == [3, 5, 7] and len(set(names)) == 15
-    assert set(names[:3]) == set(x.head(500)["week"].nsmallest(3).index)      # only the most traded
+    best = set(company.head(500).nlargest(T.KEEP).index)
+    assert set(T.best_known(x, company)) == best
+    assert set(names[:3]) == set(x.head(500)["week"].drop([k for k in x.index[:500] if k not in best]).nsmallest(3).index)      # only the most traded, with the best information
     assert T.decide(books, x, company, "2026-01-06", {"short", "medium", "long"}) == []
 
 
 def test_only_the_sleeves_that_are_due_decide_and_missing_information_buys_nothing():
     x, books = table(), T.new_books()
     T.decide(books, x, None, "2026-01-05", {"short"})
+    assert not books["short"].orders                         # never by the price alone (protocol 26)
+    T.decide(books, x, pd.Series(1.0, index=x.index[:200]), "2026-01-05", {"short"})
     assert [len(b.orders) for b in books.values()] == [3, 0, 0]
     T.decide(books, x, None, "2026-01-05", {"long"})
     assert not books["long"].orders
@@ -121,7 +125,7 @@ def test_one_medium_slot_is_kept_for_the_best_rising_fund():
     funds["quarter"], funds["above200"] = [0.5, 0.9, 5.0], [True, True, False]
     x = pd.concat([x, funds])
     books = T.new_books()
-    rows = T.decide(books, x, None, "2026-01-05", {"medium"})
+    rows = T.decide(books, x, pd.Series(np.arange(1200.0), index=x.index[:1200]), "2026-01-05", {"medium"})
     assert rows[0]["symbol"] == "IBIT" and len(rows) == 5 and not {"QQQ"} & {r["symbol"] for r in rows}
     books = T.new_books()
     x["above200"] = False

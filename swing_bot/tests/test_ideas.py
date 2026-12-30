@@ -19,29 +19,37 @@ def closes(n=800, **last):
 
 
 def test_the_month_plan_holds_the_last_day_and_the_first_three():
-    c, on = closes(), lambda d: bool(N.plan("turn", c, date.fromisoformat(d), set()))
+    c, on = closes(SPY=110), lambda d: bool(N.plan("turn", c, date.fromisoformat(d), set()))
     assert on("2026-12-31") and on("2027-01-04") and on("2027-01-05") and on("2027-01-06")
     assert not on("2027-01-07") and not on("2026-12-30")
+    c["HYG"] = np.linspace(120, 100, len(c))                  # the credit market weakens
+    assert not on("2026-12-31")
 
 
 def test_calendar_plans():
-    c = closes()
-    assert N.plan("summer", c, date(2027, 5, 3), set()) == ["IEF"] and N.plan("summer", c, date(2027, 11, 1), set()) == []
+    c = closes(SPY=90)
+    assert N.plan("summer", closes(SPY=110), date(2027, 5, 3), set()) == [] and N.plan("summer", c, date(2027, 5, 3), set()) == ["IEF"] and N.plan("summer", c, date(2027, 11, 1), set()) == []
+    c = closes(SPY=110)
     days = [d for d in ("2027-01-25", "2027-01-26", "2027-01-27", "2027-01-28") if N.plan("fomc", c, date.fromisoformat(d), set())]
-    assert days == ["2027-01-26", "2027-01-27"]
+    assert days == ["2027-01-26", "2027-01-27"] and not N.plan("fomc", closes(SPY=110, VIX=12), date(2027, 1, 27), set())
 
 
 def test_fear_buys_at_30_and_sells_below_20():
-    day = date(2026, 12, 30)
-    assert N.plan("fear", closes(VIX=31), day, set()) == ["SSO"] and N.plan("fear", closes(VIX=25), day, set()) == []
+    day, c = date(2026, 12, 30), closes(VIX=31, SPY=85)
+    assert N.plan("fear", c, day, set()) == []                # the fear is still rising
+    c.iloc[-2, c.columns.get_loc(N.VIX)] = 40
+    assert N.plan("fear", c, day, set()) == ["SSO"] and N.plan("fear", c.assign(SPY=100.0), day, set()) == []
+    assert N.plan("fear", closes(VIX=25), day, set()) == []
     assert N.plan("fear", closes(VIX=25), day, {"SSO"}) == ["SSO"] and N.plan("fear", closes(VIX=19), day, {"SSO"}) == []
 
 
 def test_goods_and_countries():
     c = closes()
     c["GLD"], c["SLV"], c["USO"] = np.linspace(50, 100, len(c)), np.linspace(20, 100, len(c)), np.linspace(200, 100, len(c))
+    assert N.plan("mix", c, date(2026, 12, 30), set()) == ["GLD"]
     assert N.plan("goods", c, date(2026, 12, 30), set()) == ["SLV", "GLD"]
-    c["TUR"], c["EWZ"], c["EIS"], c["EWJ"] = (np.linspace(a, 100, len(c)) for a in (500, 400, 300, 200))
+    back = np.r_[np.full(len(c) - 300, 1.0), np.linspace(0.2, 0.5, 300)]          # fell a lot, and rises again
+    c["TUR"], c["EWZ"], c["EIS"], c["EWJ"], c["EWG"] = 100 * back, 120 * np.r_[back[:-300], back[-300:] * 1.1], 100 * np.r_[back[:-300], back[-300:] * 1.3], 100 * np.r_[back[:-300], back[-300:] * 1.5], np.linspace(500, 100, len(c))
     assert N.plan("countries", c, date(2026, 12, 30), set()) == ["TUR", "EWZ", "EIS"]
     assert N.plan("countries", c, date(2026, 12, 30), {"EWJ", "TUR"}) == ["EWJ", "TUR", "EWZ"]
 
@@ -88,18 +96,22 @@ def test_every_bot_has_a_name_and_rules():
     for k in n:
         e = rules.explain(k, b[k].rules)
         assert e["idea"] and e["buys"] and e["sells"], k
+        assert len(e["uses"]) >= 2, k                         # protocol 26: never one parameter
+    assert sum(len(rules.explain(k, b[k].rules)["uses"]) < 3 for k in n) == 1
 
 
 def test_a_plan_sells_what_it_no_longer_wants_and_january_acts_once():
     from tests.test_league import table
     x, parts = table()
-    c = closes(VIX=35)
+    x["week"] = 1.0
+    c = closes(VIX=35, SPY=85)
+    c.iloc[-2, c.columns.get_loc(N.VIX)] = 40
     f = pd.DataFrame({"price": 50.0, "atr": 1.0, "traded": True, "money": 1e9}, index=list(N.FUNDS))
     more = {"closes": c, "funds": f, "season": None, "statements": None, "stocks": pd.DataFrame(index=x.index), "young": x.head(0)}
     b, memo = {k: v for k, v in G.new_books(0).items() if k in ("fear", "january")}, {}
     x["year"] = np.linspace(-0.9, 1, len(x))
     G.decide(b, x, parts, "2026-12-30", True, False, more=more, memo=memo)
-    assert [o.symbol for o in b["fear"].orders] == ["SSO"] and len(b["january"].orders) == 10 and memo == {"january": "2026"}
+    assert [o.symbol for o in b["fear"].orders] == ["SSO"] and len(b["january"].orders) == 10 and memo["january"] == "2026"
     b["january"].orders.clear()
     b["fear"].session("2026-12-30", lambda s: {"open": 50, "high": 50, "low": 50, "close": 50, "split": 1, "dividend": 0}, {"overnight": 1, "intraday": 1})
     G.decide(b, x, parts, "2026-12-31", True, True, more=more | {"closes": closes(VIX=15)}, memo=memo)

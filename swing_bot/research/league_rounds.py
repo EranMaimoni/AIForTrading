@@ -9,7 +9,7 @@ def setup():
     for k in('o','h','l','c'): P[k]=np.hstack([P[k][:,:N0],np.nan_to_num(g[k]).astype('float32')])
     P['valid']=np.hstack([P['valid'][:,:N0],np.isfinite(g['c'])]); R.HAIR=np.r_[R.HAIR[:N0],np.zeros(len(U.F))]; T.FUNDS={v:'' for v in ID.values()}; G.FUND_BOTS={k:(a,tuple(ID[z] for z in b),*c) for k,(a,b,*c) in G.FUND_BOTS.items()}; T.Sleeve=R.Sim
 def play(names):
-    setup(); X=pickle.load(open('../data/trader_x.pkl','rb')); E=pickle.load(open('../data/trader_fx.pkl','rb')); SP=pickle.load(open('../data/trader_spy.pkl','rb')); PT=pickle.load(open('../data/league_parts.pkl','rb')); bars=R.Bars(); b={k:v for k,v in G.new_books().items() if k in names}; i0,i1=d.searchsorted(pd.Timestamp(ALL[0])),d.searchsorted(pd.Timestamp(ALL[1]),side='right'); eq=[]; n={k:[] for k in b}; first=True
+    setup(); X=pickle.load(open('../data/trader_x.pkl','rb')); E=pickle.load(open('../data/trader_fx.pkl','rb')); SP=pickle.load(open('../data/trader_spy.pkl','rb')); PT=pickle.load(open('../data/league_parts.pkl','rb')); bars=R.Bars(); b={k:v for k,v in G.new_books().items() if k in names}; i0,i1=d.searchsorted(pd.Timestamp(ALL[0])),d.searchsorted(pd.Timestamp(ALL[1]),side='right'); eq=[]; n={k:[] for k in b}; first=True; memo={}
     for t in range(i0-1,i1):
         if t>=i0:
             bar=bars.day(t); c={}; get=lambda q:c[q] if q in c else c.setdefault(q,bar(q))
@@ -18,7 +18,7 @@ def play(names):
         if t+1<i1:
             x=pd.concat([X[t][0],E[t]]).astype({'above200':bool,'traded':bool,'top20':bool,'top60':bool}); p=PT.get(t)
             if first and p is None: p=next((PT[u] for u in range(t,t-8,-1) if u in PT),None)
-            G.decide(b,x,p,str(d[t+1].date()),True,p is not None,t); first=False
+            G.decide(b,x,p,str(d[t+1].date()),True,p is not None,t,memo=memo); first=False
     return pd.DataFrame(np.array(eq),index=d[i0:i1],columns=list(b)),{k:(len(v),np.mean(v) if v else 0) for k,v in n.items()}
 if __name__=='__main__':
     if sys.argv[1]=='prep':

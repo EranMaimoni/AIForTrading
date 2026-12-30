@@ -33,6 +33,19 @@ WAYS = {
     "company_trend": ("מידע ומגמה", True, True), "company_dip": ("מידע וירידה חדה", False, True),
 }
 SECTORS = ("XLK", "XLF", "XLE", "XLV", "XLI", "XLY", "XLP", "XLU", "XLB", "XLRE", "XLC")
+# What a stock must also have, besides the main idea that ranks it (protocol 26): no bot decides by one parameter.
+CHECKS = {
+    "above": ("מעל ממוצע 200 יום", lambda x, good: x["above200"].astype(bool)), "up3": ("עלתה ב-3 החודשים האחרונים", lambda x, good: x["quarter"] > 0),
+    "week": ("עלתה בשבוע האחרון", lambda x, good: x["week"] > 0), "volume": ("המחזור לא נמוך מהרגיל", lambda x, good: x["volume10"] >= 1),
+    "info": ("המידע על החברה טוב מהחציון", lambda x, good: pd.Series(x.index.isin(good), index=x.index)),
+}
+ALSO = {
+    "dip": ("up3", "info"), "burst": ("info",), "volume": ("info",), "trend": ("volume", "info"), "strength": ("above", "info"), "year": ("above", "info"), "calm": ("above", "info"),
+    "options": ("above", "info"), "fallen": ("volume", "info"), "company": ("above", "up3"), "report": ("above", "up3"), "soon": ("above", "up3"), "analysts": ("above", "volume"),
+    "company_trend": ("volume",), "company_dip": (), "buyback": ("above", "info"), "payday": ("above", "info"), "season": ("above", "info"), "overnight": ("above", "info"),
+    "giants": ("above", "info"), "quiet": ("above", "info"), "turnaround": ("above", "volume"), "raise": ("up3", "info"), "gather": ("info",), "switch": ("info",),
+    "january": ("week", "info"), "newcomers": ("above", "volume"),
+}
 # name: (label, funds, slots, way, term)
 FUND_BOTS = {
     "sectors": ("סקטורים חזקים", SECTORS, 3, "strength", "medium"), "indexes": ("המדד החזק", ("SPY", "QQQ", "IWM", "SMH"), 1, "strength", "medium"),
@@ -89,6 +102,15 @@ def order(way: str, x: pd.DataFrame, parts: pd.DataFrame | None) -> pd.Series:
     return s.dropna().sort_values(ascending=False, kind="stable")
 
 
+def confirmed(way: str, ranked: list, x: pd.DataFrame, good: set) -> list:
+    """Of the ranked stocks, those that pass every check of this way."""
+    z = x.reindex(ranked)
+    ok = pd.Series(True, index=z.index)
+    for k in ALSO[way]:
+        ok &= CHECKS[k][1](z, good)
+    return list(z.index[ok])
+
+
 def decide(books: dict[str, T.Sleeve], x: pd.DataFrame, parts: pd.DataFrame | None, entry: str, daily: bool, weekly: bool, seed: int = 0, stamp: str = "", more: dict | None = None, memo: dict | None = None) -> None:
     """Price bots with short trades decide every day, all the others once a week. `more`: what the ideas need (`gather`)."""
     ok = x[x["traded"] & (x["price"] >= T.MIN_PRICE) & (x["bars"] >= T.BARS - 3) & (x["atr"] > 0)]
@@ -96,12 +118,16 @@ def decide(books: dict[str, T.Sleeve], x: pd.DataFrame, parts: pd.DataFrame | No
     funds, stocks = ok[fund], ok[~fund].sort_values("money", ascending=False).head(1000)
     atr = x["atr"].where(x["traded"]).to_dict()
     cost, price = cost_per_side(x["money"], T.TIERS).to_dict(), x["price"].to_dict()
-    known, pool = {}, list(stocks.index)
+    known, pool, memo = {}, list(stocks.index), {} if memo is None else memo
+    if parts is not None and len(parts):                     # one list a week: the better half by the nine signals
+        total = parts[parts.index.isin(stocks.index)].sum(axis=1)
+        memo["good"] = sorted(total.index[total >= total.median()].tolist())
+    good = set(memo.get("good", ()))
     for k, b in books.items():
         way, _, term = k.partition("-")
         if way in IDEAS:
             if more is not None:
-                decide_idea(b, way, x, stocks, more, date.fromisoformat(entry), daily, weekly, stamp, {} if memo is None else memo)
+                decide_idea(b, way, x, stocks, more, date.fromisoformat(entry), daily, weekly, stamp, memo)
             continue
         quick = way == "random" and int(term) % 3 == 0 or term == "short" and way in WAYS and not WAYS[way][2] or way == "funds_dip"
         if not (weekly or quick and daily):
@@ -113,7 +139,7 @@ def decide(books: dict[str, T.Sleeve], x: pd.DataFrame, parts: pd.DataFrame | No
         elif way in FUND_BOTS:
             _, names, _, how, _ = FUND_BOTS[way]
             f = funds[funds.index.isin(names)]
-            f = f[f["above200"]]
+            f = f[f["above200"] & (f["year"] > 0) & (f["quarter"] > 0)]
             z = order(how, f, None) if len(f) else pd.Series(dtype=float)
             s = list(z.index[z > 0])
         else:
@@ -124,6 +150,9 @@ def decide(books: dict[str, T.Sleeve], x: pd.DataFrame, parts: pd.DataFrame | No
                 continue                                     # no information this week: hold what there is
             if term == "long" and WAYS[way][1] and len(s) >= T.KEEP:
                 keep = set(s[:T.KEEP])
+            if "info" in ALSO[way] and not good:
+                continue
+            s = confirmed(way, s, stocks, good)
         b.maintain(lambda q: atr.get(q) if atr.get(q, 0) > 0 else None, keep)
         held = b.held()
         for q in [q for q in s[:T.POOL] if q not in held][: max(0, b.free_slots())]:
@@ -163,8 +192,12 @@ def decide_idea(b: T.Sleeve, name: str, x: pd.DataFrame, stocks: pd.DataFrame, m
             if more.get("statements") is None:
                 return
             z = z.join(more["statements"])
-        want = list(N.score(name, z, more["closes"], more.get("season")).index)
-        keep = set(want[: b.rules.slots]) if name == "season" else set(want[: N.KEEP[name]]) if name in N.KEEP and want else None
+        if "info" in ALSO[name] and not memo.get("good"):
+            memo.pop(name, None)                             # the information did not come yet: the monthly and yearly bots try again tomorrow
+            return
+        order_ = list(N.score(name, z, more["closes"], more.get("season")).index)
+        want = confirmed(name, order_, z, set(memo.get("good", ())))
+        keep = set(want[: b.rules.slots]) if name == "season" else set(order_[: N.KEEP[name]]) if name in N.KEEP and order_ else None
         b.maintain(atr, keep)
         want = want[: T.POOL]
     held, cost = b.held(), cost_per_side(table["money"], T.TIERS)

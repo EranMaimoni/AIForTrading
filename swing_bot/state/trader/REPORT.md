@@ -20,11 +20,6 @@
 
 | מניה | סוג | מחיר אחרון | סטופ משוער | יעד משוער |
 |---|---|---|---|---|
-| XLU חשמל ומים | בינוניות | 43.59 | 40.90 | 48.97 |
-| MSI Motorola Solutions, Inc. | בינוניות | 573.73 | 524.06 | 673.07 |
-| IBN ICICI Bank Limited | בינוניות | 37.18 | 33.98 | 43.58 |
-| BIP Brookfield Infrastructure Partners Inc. Class A Subordinate Voting Shares | בינוניות | 50.98 | 43.98 | 64.99 |
-| YUMC Yum China Holdings, Inc. | בינוניות | 53.09 | 48.35 | 62.57 |
 | NLY Annaly Capital Management Inc. | ארוכות | 18.07 | 16.10 | - |
 | SOFI SoFi Technologies, Inc. | ארוכות | 12.78 | 9.95 | - |
 | SAIC Science Applications International Corporation | ארוכות | 150.13 | 124.75 | - |

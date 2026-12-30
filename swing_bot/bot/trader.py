@@ -38,8 +38,8 @@ CAPITAL, COMMISSION, SPY_COST = 50_000.0, 2.5, 0.0002
 TIERS = [(200e6, 0.0005), (50e6, 0.001), (20e6, 0.0015), (0, 0.0025)]
 MIN_PRICE, BARS, KEEP, POOL = 5.0, 253, 200, 50
 SLEEVES = {
-    "short": {"label": "קצרות", "share": 0.2, "pick": "S2", "top": 500, "daily": True, "rules": Rules(3, 3, 3, 0, 10, COMMISSION)},
-    "medium": {"label": "בינוניות", "share": 0.3, "pick": "M3", "top": 1000, "daily": False, "rules": Rules(5, 5, 10, 5, 60, COMMISSION)},
+    "short": {"label": "קצרות", "share": 0.2, "pick": "S2+best", "top": 500, "daily": True, "rules": Rules(3, 3, 3, 0, 10, COMMISSION)},
+    "medium": {"label": "בינוניות", "share": 0.3, "pick": "M3+sum", "top": 1000, "daily": False, "rules": Rules(5, 5, 10, 5, 60, COMMISSION)},
     "long": {"label": "ארוכות", "share": 0.5, "pick": "L1", "top": 1000, "daily": False, "rules": Rules(7, 5, 0, 5, 252, COMMISSION)},
 }
 
@@ -158,6 +158,12 @@ def decide(books: dict[str, Sleeve], x: pd.DataFrame, company: pd.Series | None,
     return rows
 
 
+def best_known(x: pd.DataFrame, scores: pd.Series) -> list[str]:
+    """The stocks that the short sleeve may buy until the next download: the KEEP best scores of its own most traded stocks."""
+    ok = x[x["traded"] & (x["price"] >= MIN_PRICE) & (x["bars"] >= BARS - 3) & (x["atr"] > 0) & ~x.index.isin(list(FUNDS))]
+    return sorted(scores.reindex(ok["money"].nlargest(SLEEVES["short"]["top"]).index).dropna().nlargest(KEEP).index)
+
+
 # ---------------------------------------------------------------------- the nightly run
 def liquid(state: Path, last, universe: pd.DataFrame, workers: int = 8) -> list[str]:
     """The LIQUID most traded stocks; the whole market is looked at once in LIST_DAYS."""
@@ -243,17 +249,20 @@ def run(now: datetime, folder: Path = STATE, write: bool = True, need_informatio
         equity.append({"date": str(t.date()), "trader": round(total, 2), "spy": round(state["spy"], 2), "trader_day_pct": round(100 * (total / before - 1), 3), "spy_day_pct": round(100 * (state["spy"] / spy_before - 1), 3)} | {k: round(b.equity, 2) for k, b in books.items()})
 
     due, parts, rows = due_now(state, last, entry), None, []
-    if "long" in due or need_information:
+    if due & {"medium", "long"} or need_information:
         try:
             parts = company.parts(Market(panel, spy, MIN_PRICE), last, company.download(last), panel.values["split"])
         except ConnectionError as e:
             print(e)
         if parts is None or parts.empty:
-            print("no fresh company information: the long sleeve waits for the next run")
-            due.discard("long")
+            print("no fresh company information: the medium and long sleeves wait for the next run")
+            due -= {"medium", "long"}
     x, stamp = picture(panel), now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
-    if due:
-        rows = decide(books, x, None if parts is None else company.total(parts), entry, due, stamp)
+    if due:                                                  # between the weekly downloads the short sleeve uses the last list of the best companies
+        scores = pd.Series(1.0, index=state.get("best", [])) if parts is None or parts.empty else company.total(parts)
+        if parts is not None and len(parts):
+            state["best"] = best_known(x, scores)
+        rows = decide(books, x, scores, entry, due, stamp)
         state["decided"] |= {k: str(last) for k in due}
     rows = [r | {"name": names.get(r["symbol"], "")} for r in rows]
     if write:
