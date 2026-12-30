@@ -25,6 +25,7 @@
 | סיבוב 11: דרכי כניסה, DCA וסולם | `entry_rounds.py` |
 | סיבוב 12: מתי מוכרים | `exit_rounds.py` |
 | סיבוב 13: תזמון מדד רחב | `index_timing.py`, `index_cape.py` |
+| האם 15% לשנה אפשרי, מינוף | `fifteen.py`, `fifteen_tax.py` |
 | בדיקת השבועות החסרים | `thin2.py` |
 | השפעת הדולר-שקל | `shekel.py` |
 | השוואת הבוט החי למחקר | `parity_*.py`, `replay_run.py` |
