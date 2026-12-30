@@ -151,3 +151,17 @@ def test_the_suffix_asks_for_company_information():
     best = T.choose("M3+best", x, company)
     assert set(best.index) == set(x.index[-200:]) and best.is_monotonic_decreasing
     assert T.choose("M3+half", x, None).empty and len(T.choose("M3+sum", x, company)) == 1200
+
+
+def test_the_daily_message_comes_from_the_ledger(tmp_path):
+    books = T.new_books()
+    state = {"started": "2026-01-02", "last_session": "2026-01-05", "spy": 1.005 * T.CAPITAL, "decided": {}, "books": books}
+    assert "עוד לא התחיל" in T.today(state, tmp_path)
+    b = books["short"]
+    b.orders.append(Order("X", "2026-01-05", 1.0, 0.0, 100.0))
+    b.session("2026-01-05", lambda s: bar(100, 102, 99, 102), FLAT)
+    b.orders.append(Order("QQQ", "2026-01-06", 1.0, 0.0, 100.0))
+    pd.DataFrame([{"date": "2026-01-05", "trader_day_pct": 1.0, "spy_day_pct": 0.5}]).to_csv(tmp_path / "equity.csv", index=False)
+    pd.DataFrame([{"book": "short", "symbol": "Y", "exit": "2026-01-05", "return_pct": -3.2, "reason": "stop"}]).to_csv(tmp_path / "trades.csv", index=False)
+    text = T.today(state, tmp_path)
+    assert "+0.50%" in text and "X קצרות" in text and "-3.2% (סטופ)" in text and 'QQQ (נאסד"ק 100)' in text and "1 מ-1 ימים" in text

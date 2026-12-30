@@ -3,6 +3,7 @@
     python -m bot.trader run        after the New York close: replay the sessions since the last run, decide for the next open
     python -m bot.trader look       the same picture and candidates, nothing is written
     python -m bot.trader veto SYMBOL --why ... --source URL     cancel a waiting purchase because of a fact in the news
+    python -m bot.trader today      the daily message: the last session against SPY, what was bought and sold, what waits
     python -m bot.trader report     rewrite the report from the ledger
 
 Three sleeves with their own money, slots and exits (SLEEVES). Idle money sits in SPY, so the difference from SPY comes
@@ -355,15 +356,45 @@ def render(state: dict, folder: Path) -> str:
     return "\n".join(L + [""])
 
 
+def today(state: dict, folder: Path) -> str:
+    """The daily message in Hebrew, computed only from the ledger."""
+    csv = lambda n: pd.read_csv(folder / n, keep_default_na=False) if (folder / n).exists() else pd.DataFrame()
+    e, tr, books, day = csv("equity.csv"), csv("trades.csv"), state["books"], state["last_session"]
+    names = {k: f"{k} ({v})" for k, v in FUNDS.items()}
+    total, held = sum(b.equity for b in books.values()), [(k, p) for k, b in books.items() for p in b.positions]
+    if e.empty:
+        L = [f"**הבוט עוד לא התחיל לסחור.** {CAPITAL:,.0f}$ מוכנים."]
+    else:
+        x = e.iloc[-1]
+        L = [f"**יום המסחר {day}**", "", "| | היום | מההתחלה | שווי |", "|---|---|---|---|",
+             f"| **הבוט** | {pct(x.trader_day_pct)} | {pct(100 * (total / CAPITAL - 1))} | {total:,.0f}$ |",
+             f"| S&P 500 | {pct(x.spy_day_pct)} | {pct(100 * (state['spy'] / CAPITAL - 1))} | {state['spy']:,.0f}$ |",
+             f"| **הפרש** | {pct(x.trader_day_pct - x.spy_day_pct)} | {pct(100 * (total - state['spy']) / CAPITAL)} | {total - state['spy']:+,.0f}$ |", "",
+             f"הבוט ניצח ב-{int((e['trader_day_pct'] > e['spy_day_pct']).sum())} מ-{len(e)} ימים."]
+    bought = [f"{names.get(p.symbol, p.symbol)} {SLEEVES[k]['label']}" for k, p in held if p.entry_session == day]
+    sold = [f"{t.symbol} {pct(float(t.return_pct), 1)} ({WHY[t.reason]})" for t in tr[tr["exit"] == day].itertuples()] if len(tr) else []
+    wait = [f"{names.get(o.symbol, o.symbol)} {SLEEVES[k]['label']}" for k, b in books.items() for o in b.orders]
+    leave = [p.symbol for _, p in held if p.exit_reason]
+    for title, items in (("נקנו היום", bought), ("נמכרו היום", sold), ("יימכרו בפתיחה הבאה", leave), ("ייקנו בפתיחה הבאה", wait)):
+        L.append(f"- **{title}:** " + (", ".join(items) or "אין"))
+    if held:
+        g = sorted(((p.last_close / p.entry_price - 1) * 100, p.symbol) for _, p in held)
+        L.append(f"- **מוחזקות:** {len(held)}. הטובה מאז הקנייה {g[-1][1]} {pct(g[-1][0], 1)}, החלשה {g[0][1]} {pct(g[0][0], 1)}")
+    return "\n".join(L)
+
+
 def main(argv=None, now: datetime | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("command", choices=("run", "look", "report", "veto"))
+    ap.add_argument("command", choices=("run", "look", "report", "veto", "today"))
     ap.add_argument("symbol", nargs="?")
     ap.add_argument("--why", default="")
     ap.add_argument("--source", default="")
     a, now = ap.parse_args(argv), now or datetime.now(timezone.utc)
     if a.command == "report":
         (STATE / "REPORT.md").write_text(render(load(STATE / "state.json"), STATE))
+        return 0
+    if a.command == "today":
+        print(today(load(STATE / "state.json"), STATE))
         return 0
     if a.command == "veto":
         print("cancelled:", veto(a.symbol, a.why, a.source, now))
