@@ -42,8 +42,10 @@ SLEEVES = {
 }
 
 FUNDS = {"SPY": "S&P 500", "QQQ": 'נאסד"ק 100', "IWM": "חברות קטנות", "SMH": "שבבים", "XLK": "טכנולוגיה", "XLF": "פיננסים", "XLE": "אנרגיה", "XLV": "בריאות",
-         "XLI": "תעשייה", "XLY": "צריכה מחזורית", "XLP": "צריכה בסיסית", "XLU": "תשתיות", "XLB": "חומרים", "XLRE": 'נדל"ן', "XLC": "תקשורת"}
-# index and sector funds compete with the stocks for the short and medium slots (protocol 21); the long score needs a company
+         "XLI": "תעשייה", "XLY": "צריכה מחזורית", "XLP": "צריכה בסיסית", "XLU": "תשתיות", "XLB": "חומרים", "XLRE": 'נדל"ן', "XLC": "תקשורת", "IBIT": "ביטקוין", "ETHA": "את'ריום"}
+# Index, sector and crypto funds compete with the stocks for the short and medium slots (protocol 21), and one medium slot
+# is kept for the best of them (protocol 22). The long score needs a company.
+FUND_SLOTS = 1
 
 
 @dataclass
@@ -133,7 +135,11 @@ def decide(books: dict[str, Sleeve], x: pd.DataFrame, company: pd.Series | None,
         s = choice((picks or {}).get(name, spec["pick"]), pd.concat([ok.head(spec["top"]), funds]), company)
         keep = set(s.index[:KEEP]) if name == "long" and len(s) >= KEEP else None
         b.maintain(lambda k: float(atr.get(k, np.nan)) if atr.get(k, np.nan) > 0 else None, keep)
-        for k in [k for k in s.index[:POOL] if k not in taken][: max(0, b.free_slots())]:
+        free, best = max(0, b.free_slots()), [k for k in s.index[:POOL] if k not in taken]
+        if name == "medium" and FUND_SLOTS > sum(k in FUNDS for k in b.held()):
+            mine = [k for k in s.index if k in FUNDS and k not in taken and s[k] > 0 and x["above200"][k]][:FUND_SLOTS]
+            best = mine + [k for k in best if k not in mine]
+        for k in best[:free]:
             b.orders.append(Order(k, entry, float(atr[k]), float(cost[k]), float(x["price"][k]), stamp))
             taken.add(k)
             rows.append({"decided_at": stamp, "entry": entry, "sleeve": name, "symbol": k, "price": round(float(x["price"][k]), 4), "atr": round(float(atr[k]), 4), "score": round(float(s[k]), 4)})

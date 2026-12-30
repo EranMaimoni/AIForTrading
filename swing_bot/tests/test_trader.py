@@ -113,3 +113,16 @@ def test_state_survives_a_round_trip_and_the_report_renders(tmp_path):
     pd.DataFrame([{"date": "2026-01-05", "trader": 1.01 * T.CAPITAL, "spy": 1.005 * T.CAPITAL, "trader_day_pct": 1.0, "spy_day_pct": 0.5}]).to_csv(tmp_path / "equity.csv", index=False)
     text = T.render(again, tmp_path)
     assert "2026-01-05" in text and "+0.50%" in text and "97.00" in text
+
+
+def test_one_medium_slot_is_kept_for_the_best_rising_fund():
+    x = table()
+    funds = pd.DataFrame({c: x[c].iloc[0] for c in x}, index=["QQQ", "IBIT", "XLE"])
+    funds["quarter"], funds["above200"] = [0.5, 0.9, 5.0], [True, True, False]
+    x = pd.concat([x, funds])
+    books = T.new_books()
+    rows = T.decide(books, x, None, "2026-01-05", {"medium"})
+    assert rows[0]["symbol"] == "IBIT" and len(rows) == 5 and not {"QQQ"} & {r["symbol"] for r in rows}
+    books = T.new_books()
+    x["above200"] = False
+    assert "IBIT" not in [r["symbol"] for r in T.decide(books, x, None, "2026-01-05", {"medium"})]
