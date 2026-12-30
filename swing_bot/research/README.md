@@ -27,6 +27,7 @@
 | סיבוב 13: תזמון מדד רחב | `index_timing.py`, `index_cape.py` |
 | האם 15% לשנה אפשרי, מינוף | `fifteen.py`, `fifteen_tax.py` |
 | סיבוב 14: חברות קטנות שהפכו לענקיות | `small_data.py`, `small_rounds.py`, `small_more.py`, `small_save.py` |
+| סיבוב 15: בוט האנליסט | `analyst_rounds.py` |
 | בדיקת השבועות החסרים | `thin2.py` |
 | השפעת הדולר-שקל | `shekel.py` |
 | השוואת הבוט החי למחקר | `parity_*.py`, `replay_run.py` |

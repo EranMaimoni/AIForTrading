@@ -76,7 +76,7 @@ def long_view(bars: pd.DataFrame) -> str:
     return f"200-week average {far} | weekly RSI {' '.join(f'{x:.0f}' for x in rsi)}"
 
 
-def simulate(ideas: list[dict], marks: dict, spy: pd.DataFrame, start: str) -> dict:
+def simulate(ideas: list[dict], marks: dict, spy: pd.DataFrame, start: str, slots: int = SLOTS, stop: float = STOP) -> dict:
     """Replay the ledger. `marks` holds the ratios of every idea; a stock without a new price keeps its last one."""
     days = [str(d.date()) for d in spy.index if str(d.date()) >= start]
     so, sc = (dict(zip(days, (spy[k] * spy["factor"])[spy.index >= start])) for k in ("open", "close"))
@@ -105,13 +105,13 @@ def simulate(ideas: list[dict], marks: dict, spy: pd.DataFrame, start: str) -> d
                 out["failed"].append(k)
                 continue
             total = units * so[day] + sum(p["paid"] * marks[q].get(day, [p["ratio"]])[0] for q, p in held.items())
-            amount = min(total / SLOTS, units * so[day])
+            amount = min(total / slots, units * so[day])
             units -= amount / so[day]
             until = str((pd.Timestamp(day) + pd.DateOffset(months=int(r["months"]))).date())
             held[k] = r | {"paid": amount * (1 - STOCK_COST) * (1 - SPY_COST), "ratio": 1.0, "until": until, "spy_in": so[day]}
         for k, p in held.items():
             p["ratio"] = marks.get(k, {}).get(day, [0, p["ratio"]])[1]
-            if p["ratio"] <= STOP:
+            if p["ratio"] <= stop:
                 leave.setdefault(k, "stop")
         value = units * sc[day] + sum(p["paid"] * p["ratio"] for p in held.values())
         out["days"].append({"session": day, "value": round(value, 2), "SPY": round(rival * sc[day], 2)})
@@ -171,7 +171,7 @@ def check(r: dict, ideas: list[dict], book: dict, bars: pd.DataFrame | None, spy
     return bad
 
 
-def value(state: Path, now: datetime):
+def value(state: Path, now: datetime, slots: int = SLOTS, stop: float = STOP):
     """Refresh prices and replay: (ideas, marks, spy, book)."""
     ideas, path = read(state / "ideas.csv"), state / "marks.json"
     saved = json.loads(path.read_text()) if path.exists() else {"start": str(next_open(now)), "marks": {}}
@@ -190,7 +190,7 @@ def value(state: Path, now: datetime):
             marks[key(r)] = marks.get(key(r), {}) | new
         if last not in marks[key(r)]:
             stale.append(r["symbol"])
-    book = simulate(ideas, marks, spy, saved["start"])
+    book = simulate(ideas, marks, spy, saved["start"], slots, stop)
     book["stale"] = sorted(set(stale))
     state.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(saved, separators=(",", ":")))
