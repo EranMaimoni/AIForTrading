@@ -33,6 +33,7 @@
 | סיבוב 18: מעקב אחרי ממליצים | `scouts_test.py`, `cong_data.py`, `cong_rounds.py` |
 | סיבוב 19: הסוחר | `trader_rounds.py`, `trader_break.py`, `trader_size.py`, `trader_parity.py`, `trader_cash.py`, `trader_funds.py`, `trader_info.py` |
 | סיבוב 20: ליגה של 50 בוטים | `league_rounds.py` |
+| סיבוב 21: 20 רעיונות חדשים | `ideas_rounds.py`, `ideas_break.py`, `league_past.py` |
 | הסוחר, שנה אחר שנה | `trader_years.py` |
 | בדיקת השבועות החסרים | `thin2.py` |
 | השפעת הדולר-שקל | `shekel.py` |
