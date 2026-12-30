@@ -20,7 +20,7 @@
 
 | מניה | סוג | מחיר אחרון | סטופ משוער | יעד משוער |
 |---|---|---|---|---|
-| XLU תשתיות | בינוניות | 43.59 | 40.90 | 48.97 |
+| XLU חשמל ומים | בינוניות | 43.59 | 40.90 | 48.97 |
 | MSI Motorola Solutions, Inc. | בינוניות | 573.73 | 524.06 | 673.07 |
 | IBN ICICI Bank Limited | בינוניות | 37.18 | 33.98 | 43.58 |
 | BIP Brookfield Infrastructure Partners Inc. Class A Subordinate Voting Shares | בינוניות | 50.98 | 43.98 | 64.99 |
