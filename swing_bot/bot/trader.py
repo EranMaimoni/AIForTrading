@@ -2,6 +2,7 @@
 
     python -m bot.trader run        after the New York close: replay the sessions since the last run, decide for the next open
     python -m bot.trader look       the same picture and candidates, nothing is written
+    python -m bot.trader veto SYMBOL --why ... --source URL     cancel a waiting purchase because of a fact in the news
     python -m bot.trader report     rewrite the report from the ledger
 
 Three sleeves with their own money, slots and exits (SLEEVES). Idle money sits in SPY, so the difference from SPY comes
@@ -223,7 +224,8 @@ def run(now: datetime, folder: Path = STATE, write: bool = True) -> dict:
     last, entry = last_complete_session(now), str(next_open(now))
     state = load(folder / "state.json") or {"started": str(last), "last_session": str(last), "spy": CAPITAL, "decided": {}, "books": new_books()}
     books = state["books"]
-    wanted = sorted(set(liquid(folder, last, universe)) | set(FUNDS) | set().union(*(b.held() for b in books.values())))
+    vetoes = pd.read_csv(folder / "vetoes.csv", keep_default_na=False) if (folder / "vetoes.csv").exists() else pd.DataFrame(columns=["symbol"])
+    wanted = sorted(set(liquid(folder, last, universe)) | set(vetoes["symbol"]) | set(FUNDS) | set().union(*(b.held() for b in books.values())))
     start = min(pd.Timestamp(last), pd.Timestamp(state["last_session"])) - timedelta(days=HISTORY_DAYS)
     panel, spy, failed = load_panel(wanted, str(start.date()), str(last), 8)
     check_data(panel, spy, failed, len(wanted), last)
@@ -256,9 +258,49 @@ def run(now: datetime, folder: Path = STATE, write: bool = True) -> dict:
         append_csv(folder / "trades.csv", trades)
         append_csv(folder / "equity.csv", equity)
         append_csv(folder / "decisions.csv", rows)
-        (folder / "state.json").write_text(json.dumps(state | {"books": [b.to_dict() for b in books.values()]}, separators=(",", ":")))
-        (folder / "REPORT.md").write_text(render(state, folder))
+        if len(vetoes):
+            follow(vetoes, panel, spy).to_csv(folder / "vetoes_followed.csv", index=False)
+        save(state, folder)
     return {"state": state, "orders": rows, "trades": trades, "equity": equity, "due": due}
+
+
+def save(state: dict, folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "state.json").write_text(json.dumps(state | {"books": [b.to_dict() for b in state["books"].values()]}, separators=(",", ":")))
+    (folder / "REPORT.md").write_text(render(state, folder))
+
+
+def veto(symbol: str, why: str, source: str, now: datetime, folder: Path = STATE) -> dict:
+    """Cancel a waiting purchase, only before its open. The slot stays in SPY until the next decision."""
+    state = load(folder / "state.json")
+    found = [(k, o) for k, b in state["books"].items() for o in b.orders if o.symbol == symbol]
+    if not found:
+        raise SystemExit(f"{symbol} is not waiting to be bought")
+    name, order = found[0]
+    if order.session < str(next_open(now)):
+        raise SystemExit(f"{symbol} was already bought at the open of {order.session}")
+    if not why.strip() or not source.startswith("http"):
+        raise SystemExit("a veto needs a fact and a link")
+    state["books"][name].orders.remove(order)
+    row = {"decided_at": now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "entry": order.session, "sleeve": name, "symbol": symbol, "why": why, "source": source}
+    append_csv(folder / "vetoes.csv", [row])
+    save(state, folder)
+    return row
+
+
+def follow(vetoes: pd.DataFrame, panel, spy: pd.DataFrame) -> pd.DataFrame:
+    """Return of every vetoed stock and of SPY, from the open at which it would have been bought, at most as long as its sleeve holds."""
+    rows, f = [], panel["factor"]
+    for v in vetoes.itertuples():
+        if v.symbol not in f:
+            continue
+        b = pd.DataFrame({"open": panel["open"][v.symbol] * f[v.symbol], "close": panel["close"][v.symbol] * f[v.symbol]})
+        b = b[b.index >= v.entry].dropna().head(SLEEVES[v.sleeve]["rules"].max_sessions)
+        if len(b):
+            s = spy.loc[b.index]
+            rows.append({"symbol": v.symbol, "entry": v.entry, "sessions": len(b), "return_pct": round(100 * (b["close"].iloc[-1] / b["open"].iloc[0] - 1), 2),
+                         "spy_pct": round(100 * (s["close"].iloc[-1] * s["factor"].iloc[-1] / (s["open"].iloc[0] * s["factor"].iloc[0]) - 1), 2)})
+    return pd.DataFrame(rows)
 
 
 # ---------------------------------------------------------------------- report
@@ -301,6 +343,12 @@ def render(state: dict, folder: Path) -> str:
         for k, o in orders:
             r = books[k].rules
             L.append(f"| {o.symbol} {names.get(o.symbol, '')} | {SLEEVES[k]['label']} | {o.ref_price:,.2f} | {o.ref_price - r.stop_atr * o.atr:,.2f} | {f'{o.ref_price + r.target_atr * o.atr:,.2f}' if r.target_atr else '-'} |")
+    ve = csv("vetoes.csv")
+    if len(ve):
+        done = csv("vetoes_followed.csv") if (folder / "vetoes_followed.csv").exists() and (folder / "vetoes_followed.csv").stat().st_size > 2 else pd.DataFrame()
+        after = {(q.symbol, q.entry): f"{pct(q.return_pct, 1)} מול {pct(q.spy_pct, 1)}" for q in done.itertuples()} if len(done) else {}
+        L += ["", "## נפסלו לפני קנייה בגלל חדשות", "", "| מניה | הייתה נקנית | למה | מאז, מול S&P |", "|---|---|---|---|"]
+        L += [f"| {v.symbol} | {v.entry} | [{v.why}]({v.source}) | {after.get((v.symbol, v.entry), '-')} |" for v in ve.tail(20).iloc[::-1].itertuples()]
     if len(tr):
         L += ["", "## עסקאות אחרונות שנסגרו", "", "| מניה | סוג | קנייה | מכירה | סיבה | תוצאה אחרי עלויות |", "|---|---|---|---|---|---|"]
         L += [f"| {r.symbol} | {SLEEVES[r.book]['label']} | {r.entry} | {r.exit} | {WHY[r.reason]} | {pct(float(r.return_pct), 1)} |" for r in tr.tail(25).iloc[::-1].itertuples()]
@@ -309,10 +357,16 @@ def render(state: dict, folder: Path) -> str:
 
 def main(argv=None, now: datetime | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("command", choices=("run", "look", "report"))
+    ap.add_argument("command", choices=("run", "look", "report", "veto"))
+    ap.add_argument("symbol", nargs="?")
+    ap.add_argument("--why", default="")
+    ap.add_argument("--source", default="")
     a, now = ap.parse_args(argv), now or datetime.now(timezone.utc)
     if a.command == "report":
         (STATE / "REPORT.md").write_text(render(load(STATE / "state.json"), STATE))
+        return 0
+    if a.command == "veto":
+        print("cancelled:", veto(a.symbol, a.why, a.source, now))
         return 0
     r = run(now, write=a.command == "run")
     print("decided:", sorted(r["due"]) or "nothing due", "| closed trades:", len(r["trades"]))

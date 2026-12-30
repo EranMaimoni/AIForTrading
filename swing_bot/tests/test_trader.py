@@ -126,3 +126,28 @@ def test_one_medium_slot_is_kept_for_the_best_rising_fund():
     books = T.new_books()
     x["above200"] = False
     assert "IBIT" not in [r["symbol"] for r in T.decide(books, x, None, "2026-01-05", {"medium"})]
+
+
+def test_a_veto_cancels_the_order_before_the_open_and_is_followed(tmp_path):
+    books, now = T.new_books(), datetime(2026, 12, 30, 23, tzinfo=timezone.utc)
+    books["short"].orders.append(Order("X", "2026-12-31", 1.0, 0.0, 100.0))
+    T.save({"started": "2026-12-30", "last_session": "2026-12-30", "spy": T.CAPITAL, "decided": {}, "books": books}, tmp_path)
+    with pytest.raises(SystemExit):
+        T.veto("X", "a feeling", "", now, tmp_path)
+    with pytest.raises(SystemExit):
+        T.veto("X", "fact", "https://a.b", datetime(2026, 12, 31, 16, tzinfo=timezone.utc), tmp_path)     # already bought
+    T.veto("X", "it is being acquired", "https://a.b", now, tmp_path)
+    assert not T.load(tmp_path / "state.json")["books"]["short"].orders and "it is being acquired" in (tmp_path / "REPORT.md").read_text()
+    days = pd.bdate_range("2026-12-30", periods=30)
+    f = pd.DataFrame({"open": np.arange(100.0, 130), "close": np.arange(101.0, 131), "factor": 1.0}, index=days)
+    panel = {k: pd.DataFrame({"X": f[k]}) for k in f}
+    out = T.follow(pd.read_csv(tmp_path / "vetoes.csv"), panel, f)
+    assert out["sessions"][0] == 10 and out["return_pct"][0] == pytest.approx(100 * (111 / 101 - 1), abs=0.01)
+
+
+def test_the_suffix_asks_for_company_information():
+    x = table()
+    company = pd.Series(np.arange(1200.0), index=x.index)
+    best = T.choose("M3+best", x, company)
+    assert set(best.index) == set(x.index[-200:]) and best.is_monotonic_decreasing
+    assert T.choose("M3+half", x, None).empty and len(T.choose("M3+sum", x, company)) == 1200
