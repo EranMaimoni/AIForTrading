@@ -2,8 +2,8 @@
 
     python -m bot.buzz SYMBOL "COMPANY" --out DIR
 
-Counts come from public endpoints: mentions on Reddit (ApeWisdom), messages and bull/bear tags (StockTwits), threads
-(Reddit) and stories (Hacker News). A site that refuses is written as "not available" and is not tried another way.
+Counts come from public endpoints: mentions on Reddit (ApeWisdom), messages and bull/bear tags (StockTwits) and
+stories (Hacker News). A site that refuses is written as "not available" and is not tried another way.
 Names of users are never kept. DIR must be outside the repository.
 """
 from __future__ import annotations
@@ -57,14 +57,6 @@ def stocktwits(symbol: str, company: str, now: datetime) -> list[str]:
     return tags(get(f"https://api.stocktwits.com/api/2/streams/symbol/{symbol}.json")["messages"])
 
 
-def reddit(symbol: str, company: str, now: datetime) -> list[str]:
-    L = []
-    for sub in ("wallstreetbets", "stocks", "investing"):
-        posts = [x["data"] for x in get(f"https://www.reddit.com/r/{sub}/search.json", q=company, restrict_sr=1, sort="top", t="week", limit=8)["data"]["children"]]
-        L += [f"Reddit r/{sub}, top threads of the week:"] + [f"  - {p['title'][:160]} (score {p['score']}, {p['num_comments']} comments)" for p in posts]
-    return L
-
-
 def hackernews(symbol: str, company: str, now: datetime) -> list[str]:
     t, url = int(now.timestamp()), "https://hn.algolia.com/api/v1/search"
     count = lambda a, b, **k: get(url, query=company, tags="story", numericFilters=f"created_at_i>{t - a * DAY},created_at_i<={t - b * DAY}", **k)
@@ -72,7 +64,7 @@ def hackernews(symbol: str, company: str, now: datetime) -> list[str]:
     return [f"Hacker News stories in 30 days: {month['nbHits']} (monthly average of the 3 months before: {before / 3:.0f})"] + [f"  - {h['title'][:160]} ({h['points']} points)" for h in month["hits"]]
 
 
-SOURCES = {"ApeWisdom": apewisdom, "StockTwits": stocktwits, "Reddit": reddit, "Hacker News": hackernews}
+SOURCES = {"ApeWisdom": apewisdom, "StockTwits": stocktwits, "Hacker News": hackernews}
 
 
 def sheet(symbol: str, company: str, now: datetime) -> str:

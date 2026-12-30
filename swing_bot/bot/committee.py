@@ -16,12 +16,13 @@ import json
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from statistics import mean, median
 
 import pandas as pd
 
 from . import analyst
 from .prices import fetch
+from .themes import read, value
+from .weights import middle, scored, weights
 from .run import append_csv, last_complete_session, next_open
 
 ROLES = analyst.ROLE_NAMES
@@ -77,20 +78,23 @@ def blind(bars: pd.DataFrame, spy: pd.DataFrame) -> tuple[str, pd.DataFrame]:
     return "\n".join(L) + "\n", t.round(2)
 
 
-def pooled(votes: list[dict]) -> dict[str, tuple[float, float]]:
-    """One set of scenarios: the median multiple and the average probability of the analysts."""
-    p = {k: mean(float(v[k][1]) for v in votes) for k in CASES}
+def pooled(votes: list[dict], w: dict | None = None) -> dict[str, tuple[float, float]]:
+    """One set of scenarios: the weighted median multiple and the weighted average probability."""
+    w = w or {}
+    k = [w.get(v["role"], 1.0) for v in votes]
+    p = {c: sum(x * float(v[c][1]) for x, v in zip(k, votes)) for c in CASES}
     total = sum(p.values())
-    return {k: (round(median(float(v[k][0]) for v in votes), 2), p[k] / total) for k in CASES}
+    return {c: (round(middle([float(v[c][0]) for v in votes], k), 2), p[c] / total) for c in CASES}
 
 
-def decide(votes: list[dict]) -> tuple[str, str]:
-    """A majority buys or rejects, everything else is watched. The accountant can stop a purchase: numbers that cannot be trusted make every other opinion worthless."""
-    n = {k: sum(v["vote"] == k for v in votes) for k in VOTES}
+def decide(votes: list[dict], w: dict | None = None) -> tuple[str, str]:
+    """More than half of the weight buys or rejects, everything else is watched. The accountant can stop a purchase: numbers that cannot be trusted make every other opinion worthless."""
+    w = w or {}
+    share = {k: sum(w.get(v["role"], 1.0) for v in votes if v["vote"] == k) / sum(w.get(v["role"], 1.0) for v in votes) for k in VOTES}
     if any(v["role"] == "accountant" and v.get("veto") for v in votes):
-        return ("reject", "majority") if n["reject"] > len(votes) / 2 else ("watch", "veto of the accountant")
+        return ("reject", "majority") if share["reject"] > 0.5 else ("watch", "veto of the accountant")
     for k in ("buy", "reject"):
-        if n[k] > len(votes) / 2:
+        if share[k] > 0.5:
             return k, "majority"
     return "watch", "no majority"
 
@@ -159,15 +163,19 @@ def main(argv=None, state: Path = analyst.STATE, now: datetime | None = None) ->
         (brief if a.command == "brief" else chart)(symbol, now, a.out)
         return 0
     votes = load(a.votes)
-    action, how = decide(votes)
-    cases = pooled(votes)
+    _, marks, spy, _ = value(state, now, analyst.SLOTS, analyst.NO_STOP)
+    w = weights(scored(read(state / "votes.csv"), marks, spy), ROLES)
+    action, how = decide(votes, w)
+    cases = pooled(votes, w)
     r = {k: f"{m:g}:{q:.4f}" for k, (m, q) in cases.items()} | {"months": MONTHS}
     year, balance = analyst.outlook(r)
     for v in votes:
         one, _ = analyst.outlook({k: f"{v[k][0]}:{v[k][1]}" for k in CASES} | {"months": MONTHS})
-        print(f"{v['role']:13} {v['vote']:7} beats SPY {v['beats_spy']:.0%}  expected {one:+.0%} a year{'  VETO' if v.get('veto') else ''}")
+        print(f"{v['role']:13} weight {w[v['role']]:.2f}  {v['vote']:7} beats SPY {v['beats_spy']:.0%}  expected {one:+.0%} a year{'  VETO' if v.get('veto') else ''}")
     chance = [v["beats_spy"] for v in votes]
-    print(f"decision: {action} ({how}) | together {year:+.1%} a year, gain against loss {balance:.1f} | chance to beat SPY {mean(chance):.0%}, from {min(chance):.0%} to {max(chance):.0%}")
+    if decide(votes)[0] != action:
+        print("with equal weights the vote would be:", decide(votes)[0])
+    print(f"decision: {action} ({how}) | together {year:+.1%} a year, gain against loss {balance:.1f} | chance to beat SPY {sum(w[v['role']] * v['beats_spy'] for v in votes) / sum(w[v['role']] for v in votes):.0%}, from {min(chance):.0%} to {max(chance):.0%}")
     if not a.record:
         return 0
     join = lambda k: " ".join(f"{ROLES[v['role']]}: {str(v[k]).strip()}" for v in votes)
@@ -178,7 +186,7 @@ def main(argv=None, state: Path = analyst.STATE, now: datetime | None = None) ->
         action, failed = "watch", call("watch")
     if failed:
         return 1
-    append_csv(state / "votes.csv", [{"decided_at": now.isoformat(timespec="seconds"), "session": str(next_open(now)), "symbol": symbol, "role": v["role"], "vote": v["vote"], "beats_spy": v["beats_spy"], **{k: f"{v[k][0]}:{v[k][1]}" for k in CASES}, "veto": bool(v.get("veto")), "decision": action} for v in votes])
+    append_csv(state / "votes.csv", [{"decided_at": now.isoformat(timespec="seconds"), "session": str(next_open(now)), "symbol": symbol, "role": v["role"], "vote": v["vote"], "beats_spy": v["beats_spy"], **{k: f"{v[k][0]}:{v[k][1]}" for k in CASES}, "veto": bool(v.get("veto")), "decision": action, "weight": w[v["role"]]} for v in votes])
     return analyst.main(["report"], state, now)
 
 

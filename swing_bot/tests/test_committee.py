@@ -55,9 +55,10 @@ def test_the_sheets_never_enter_the_repository():
 
 
 def test_the_report_says_when_a_majority_was_stopped(tmp_path):
-    c.append_csv(tmp_path / "votes.csv", [{"decided_at": "2026-12-30T12:00:00", "session": "2026-12-30", "symbol": "AAA", "role": r, "vote": v, "beats_spy": .5, "veto": False, "decision": "watch"} for r, v in zip(c.ROLES, ("watch", "buy", "buy", "buy", "watch"))])
-    t = c.analyst.ballots(tmp_path)
-    assert "עצרו אותה" in t and t.count("| קנייה |") == 3 and c.analyst.ballots(tmp_path / "none") == ""
+    c.append_csv(tmp_path / "votes.csv", [{"decided_at": "2026-12-30T12:00:00", "session": "2026-12-30", "symbol": "AAA", "role": r, "vote": v, "beats_spy": .5, "veto": False, "decision": "watch", "weight": 1.0} for r, v in zip(c.ROLES, ("watch", "buy", "buy", "buy", "watch"))])
+    spy = market("2026-12-30", 5)
+    t = c.analyst.ballots(tmp_path, {}, spy)
+    assert "עצרו אותה" in t and t.count("| קנייה |") == 3 and t.count("| 1.00 | 0 |") == 7 and c.analyst.ballots(tmp_path / "none", {}, spy) == ""
 
 
 def test_seven_members_need_four_votes():
@@ -84,3 +85,45 @@ def test_the_blind_chart_hides_the_price_and_the_dates_and_survives_a_split():
 
 def test_every_member_has_a_sheet_and_the_social_analyst_sees_no_valuation():
     assert set(c.SEES) | {"technical"} == set(c.ROLES) and c.SEES["social"] == ("chart",)
+
+
+def market(start, days):
+    import pandas as pd
+    return pd.DataFrame({"open": 100.0, "close": 100.0, "factor": 1.0}, index=pd.bdate_range(start, periods=days))
+
+
+def ballot(chances, session="2027-01-04", symbol="AAA"):
+    return [{"session": session, "symbol": symbol, "role": r, "beats_spy": str(p)} for r, p in chances.items()]
+
+
+def test_weights_follow_the_results_and_wait_for_three_months():
+    votes, spy = ballot({"valuer": .8, "skeptic": .2, "technical": .5}), market("2027-01-04", 62)
+    marks = lambda s, x: {"AAA@2027-01-04": {str(d.date()): [1.0, x] for d in s.index}}
+    assert c.scored(votes, marks(spy, 1.3), spy) == [] and set(c.weights([], c.ROLES).values()) == {1.0}
+    spy = market("2027-01-04", 800)
+    w = c.weights(c.scored(votes, marks(spy, 1.3), spy), c.ROLES)
+    assert w["valuer"] > w["technical"] > w["skeptic"] and w["valuer"] > w["industry"]        # industry did not vote: only the scaling moves it
+    v = c.weights(c.scored(votes, marks(spy, 0.7), spy), c.ROLES)
+    assert v["skeptic"] == pytest.approx(w["valuer"], abs=.002) and v["valuer"] < 1
+
+
+def test_an_early_result_counts_less_and_replaces_nothing_twice():
+    votes, long = ballot({"valuer": .8, "skeptic": .2}), market("2027-01-04", 800)
+    marks = {"AAA@2027-01-04": {str(d.date()): [1.0, 1.3] for d in long.index}}
+    early, late = c.scored(votes, marks, long.iloc[:70]), c.scored(votes, marks, long)
+    assert len(early) == len(late) == 2 and early[0]["counts"] == pytest.approx(3 / 36) and late[0]["counts"] == 1
+
+
+def test_weights_stay_between_half_and_two():
+    rows = [{"role": "valuer", "edge": .3, "counts": 1}, {"role": "skeptic", "edge": -.3, "counts": 1}] * 40
+    w = c.weights(rows, c.ROLES)
+    assert w["valuer"] == 2 and w["skeptic"] == .5
+
+
+def test_a_heavier_minority_can_win_and_the_veto_ignores_weights():
+    v = five("reject", "buy", "buy", "buy", "reject", "watch", "watch")
+    assert c.decide(v)[0] == "watch"
+    w = {"valuer": 2, "industry": 2, "skeptic": 1, "accountant": .5}
+    assert c.decide(v, w)[0] == "buy" and c.pooled(v, w)["base"][0] == 1.4
+    v[0]["veto"] = True
+    assert c.decide(v, w)[0] == "watch"

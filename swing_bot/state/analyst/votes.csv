@@ -1,7 +1,7 @@
-decided_at,session,symbol,role,vote,beats_spy,bear,base,bull,veto,decision
-2026-12-30T12:36:15+00:00,2026-12-30,NVDA,accountant,watch,0.44,0.5:0.3,1.25:0.45,2.2:0.25,False,watch
-2026-12-30T12:36:15+00:00,2026-12-30,NVDA,valuer,buy,0.54,0.5:0.3,1.35:0.43,2.2:0.27,False,watch
-2026-12-30T12:36:15+00:00,2026-12-30,NVDA,industry,buy,0.53,0.5:0.3,1.4:0.43,2.2:0.27,False,watch
-2026-12-30T12:36:15+00:00,2026-12-30,NVDA,skeptic,watch,0.5,0.45:0.3,1.4:0.42,2.6:0.28,False,watch
-2026-12-30T12:36:15+00:00,2026-12-30,NVDA,expectations,buy,0.54,0.5:0.3,1.4:0.42,2.6:0.28,False,watch
-2026-12-30T12:50:46+00:00,2026-12-30,NVDA,technical,watch,0.39,0.5:0.35,1.15:0.4,2.3:0.25,False,watch
+decided_at,session,symbol,role,vote,beats_spy,bear,base,bull,veto,decision,weight
+2026-12-30T12:36:15+00:00,2026-12-30,NVDA,accountant,watch,0.44,0.5:0.3,1.25:0.45,2.2:0.25,False,watch,1.0
+2026-12-30T12:36:15+00:00,2026-12-30,NVDA,valuer,buy,0.54,0.5:0.3,1.35:0.43,2.2:0.27,False,watch,1.0
+2026-12-30T12:36:15+00:00,2026-12-30,NVDA,industry,buy,0.53,0.5:0.3,1.4:0.43,2.2:0.27,False,watch,1.0
+2026-12-30T12:36:15+00:00,2026-12-30,NVDA,skeptic,watch,0.5,0.45:0.3,1.4:0.42,2.6:0.28,False,watch,1.0
+2026-12-30T12:36:15+00:00,2026-12-30,NVDA,expectations,buy,0.54,0.5:0.3,1.4:0.42,2.6:0.28,False,watch,1.0
+2026-12-30T12:50:46+00:00,2026-12-30,NVDA,technical,watch,0.39,0.5:0.35,1.15:0.4,2.3:0.25,False,watch,1.0
