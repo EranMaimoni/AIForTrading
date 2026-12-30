@@ -42,7 +42,7 @@ SLEEVES = {
 }
 
 FUNDS = {"SPY": "S&P 500", "QQQ": 'נאסד"ק 100', "IWM": "חברות קטנות", "SMH": "שבבים", "XLK": "טכנולוגיה", "XLF": "פיננסים", "XLE": "אנרגיה", "XLV": "בריאות",
-         "XLI": "תעשייה", "XLY": "צריכה מחזורית", "XLP": "צריכה בסיסית", "XLU": "תשתיות", "XLB": "חומרים", "XLRE": 'נדל"ן', "XLC": "תקשורת", "IBIT": "ביטקוין", "ETHA": "את'ריום"}
+         "XLI": "תעשייה", "XLY": "צריכה מחזורית", "XLP": "צריכה בסיסית", "XLU": "חשמל ומים", "XLB": "חומרים", "XLRE": 'נדל"ן', "XLC": "תקשורת", "IBIT": "ביטקוין", "ETHA": "את'ריום"}
 # Index, sector and crypto funds compete with the stocks for the short and medium slots (protocol 21), and one medium slot
 # is kept for the best of them (protocol 22). The long score needs a company.
 FUND_SLOTS = 1
