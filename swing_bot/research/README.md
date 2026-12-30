@@ -35,6 +35,7 @@
 | סיבוב 20: ליגה של 50 בוטים | `league_rounds.py` |
 | סיבוב 21: 20 רעיונות חדשים | `ideas_rounds.py`, `ideas_break.py`, `league_past.py` |
 | סיבוב 22: שילוב פרמטרים בכל הבוטים | `combo_rounds.py`, `trader_years2.py` |
+| סיבוב 23: ימים וחודשים | `calendar_days.py` |
 | הסוחר, שנה אחר שנה | `trader_years.py` |
 | בדיקת השבועות החסרים | `thin2.py` |
 | השפעת הדולר-שקל | `shekel.py` |
