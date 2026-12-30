@@ -58,3 +58,25 @@ def test_the_report_says_when_a_majority_was_stopped(tmp_path):
     c.append_csv(tmp_path / "votes.csv", [{"decided_at": "2026-12-30T12:00:00", "session": "2026-12-30", "symbol": "AAA", "role": r, "vote": v, "beats_spy": .5, "veto": False, "decision": "watch"} for r, v in zip(c.ROLES, ("watch", "buy", "buy", "buy", "watch"))])
     t = c.analyst.ballots(tmp_path)
     assert "עצרו אותה" in t and t.count("| קנייה |") == 3 and c.analyst.ballots(tmp_path / "none") == ""
+
+
+def test_six_members_need_four_votes():
+    v = five("buy", "buy", "buy", "watch", "watch", "watch")
+    assert len(v) == 6 and c.decide(v)[0] == "watch"
+    v[5]["vote"] = "buy"
+    assert c.decide(v)[0] == "buy"
+
+
+def test_the_technician_needs_no_sources_but_the_others_do():
+    assert c.problems(form("technical", sources=[]), "technical") == [] and c.problems(form("skeptic", sources=[]), "skeptic")
+
+
+def test_the_blind_chart_hides_the_price_and_the_dates_and_survives_a_split():
+    import pandas as pd
+    days = pd.bdate_range("2023-01-02", periods=1100)
+    true = pd.Series([50 * 1.0005 ** i for i in range(1100)], index=days)
+    raw = true.where(days >= days[900], true * 10)                    # 10 for 1: the traded price falls tenfold
+    bars = pd.DataFrame({k: raw for k in ("open", "high", "low", "close")} | {"factor": true / raw, "dollar_volume": 1e9}, index=days)
+    text, t = c.blind(bars, bars)
+    assert t["close"].iloc[-1] == 100 and t["close"].pct_change().abs().max() < .002 and list(t.index[[0, -1]]) == [-1100, -1]
+    assert "20" + "26" not in text and "against the index: 21 days +0%" in text and "RSI 14: daily 100" in text

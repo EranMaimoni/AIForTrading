@@ -266,7 +266,7 @@ def render(ideas, marks, spy, book) -> str:
     return "\n".join(L)
 
 
-ROLE_NAMES = {"accountant": "רואה החשבון", "valuer": "מעריך השווי", "industry": "מומחה הענף", "skeptic": "הספקן", "expectations": "אנליסט הציפיות"}
+ROLE_NAMES = {"accountant": "רואה החשבון", "valuer": "מעריך השווי", "industry": "מומחה הענף", "skeptic": "הספקן", "expectations": "אנליסט הציפיות", "technical": "המנתח הטכני"}
 
 
 def ballots(state: Path) -> str:
@@ -277,7 +277,7 @@ def ballots(state: Path) -> str:
     votes, L = pd.read_csv(path, dtype=str), ["", "## הצבעות הוועדה", ""]
     for (when, symbol), v in sorted(votes.groupby(["decided_at", "symbol"]), reverse=True):
         most = v["vote"].value_counts()
-        note = " (היה רוב לקנייה, אבל וטו או תוחלת נמוכה מדי עצרו אותה)" if most.get("buy", 0) >= 3 and v["decision"].iloc[0] != "buy" else ""
+        note = " (היה רוב לקנייה, אבל וטו או תוחלת נמוכה מדי עצרו אותה)" if len(v) > 1 and most.get("buy", 0) > len(v) / 2 and v["decision"].iloc[0] != "buy" else ""
         L += [f"### {symbol}, {when[:10]}: {NAMES[v['decision'].iloc[0]]}{note}", "", "| סוכן | הצבעה | סיכוי לנצח את SPY ב-3 שנים |", "|---|---|---|"]
         L += [f"| {ROLE_NAMES[r.role]} | {NAMES[r.vote]}{' + וטו' if r.veto == 'True' else ''} | {float(r.beats_spy):.0%} |" for r in v.itertuples()] + [""]
     return "\n".join(L)
