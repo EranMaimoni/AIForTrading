@@ -22,12 +22,12 @@ import pandas as pd
 from . import analyst
 from .prices import fetch
 from .themes import read, value
-from .weights import middle, scored, weights
+from .weights import FIXED, VOTES, decide, middle, scored, weights
 from .run import append_csv, last_complete_session, next_open
 
 ROLES = analyst.ROLE_NAMES
 SEES = {"accountant": ("business", "cash", "red"), "valuer": ("business", "cash", "price"), "industry": ("business",), "skeptic": ("business", "cash", "price", "chart", "red"), "expectations": ("price", "chart"), "social": ("chart",)}
-VOTES, MONTHS = ("buy", "watch", "reject"), 36
+MONTHS = 36
 CASES = ("bear", "base", "bull")
 
 
@@ -85,18 +85,6 @@ def pooled(votes: list[dict], w: dict | None = None) -> dict[str, tuple[float, f
     p = {c: sum(x * float(v[c][1]) for x, v in zip(k, votes)) for c in CASES}
     total = sum(p.values())
     return {c: (round(middle([float(v[c][0]) for v in votes], k), 2), p[c] / total) for c in CASES}
-
-
-def decide(votes: list[dict], w: dict | None = None) -> tuple[str, str]:
-    """More than half of the weight buys or rejects, everything else is watched. The accountant can stop a purchase: numbers that cannot be trusted make every other opinion worthless."""
-    w = w or {}
-    share = {k: sum(w.get(v["role"], 1.0) for v in votes if v["vote"] == k) / sum(w.get(v["role"], 1.0) for v in votes) for k in VOTES}
-    if any(v["role"] == "accountant" and v.get("veto") for v in votes):
-        return ("reject", "majority") if share["reject"] > 0.5 else ("watch", "veto of the accountant")
-    for k in ("buy", "reject"):
-        if share[k] > 0.5:
-            return k, "majority"
-    return "watch", "no majority"
 
 
 def load(folder: Path) -> list[dict]:
@@ -173,8 +161,7 @@ def main(argv=None, state: Path = analyst.STATE, now: datetime | None = None) ->
         one, _ = analyst.outlook({k: f"{v[k][0]}:{v[k][1]}" for k in CASES} | {"months": MONTHS})
         print(f"{v['role']:13} weight {w[v['role']]:.2f}  {v['vote']:7} beats SPY {v['beats_spy']:.0%}  expected {one:+.0%} a year{'  VETO' if v.get('veto') else ''}")
     chance = [v["beats_spy"] for v in votes]
-    if decide(votes)[0] != action:
-        print("with equal weights the vote would be:", decide(votes)[0])
+    print("the vote with learned weights:", action, "| without weights:", decide(votes)[0], "| with fixed weights:", decide(votes, FIXED)[0])
     print(f"decision: {action} ({how}) | together {year:+.1%} a year, gain against loss {balance:.1f} | chance to beat SPY {sum(w[v['role']] * v['beats_spy'] for v in votes) / sum(w[v['role']] for v in votes):.0%}, from {min(chance):.0%} to {max(chance):.0%}")
     if not a.record:
         return 0

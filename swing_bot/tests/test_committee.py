@@ -127,3 +127,12 @@ def test_a_heavier_minority_can_win_and_the_veto_ignores_weights():
     assert c.decide(v, w)[0] == "buy" and c.pooled(v, w)["base"][0] == 1.4
     v[0]["veto"] = True
     assert c.decide(v, w)[0] == "watch"
+
+
+def test_every_ballot_is_counted_three_ways():
+    from bot.weights import methods
+    v = [x | {"vote": k, "veto": "False", "weight": w} for x, k, w in zip(ballot({"accountant": .6, "valuer": .6, "social": .2, "technical": .2}), ("buy", "buy", "reject", "reject"), ("1", "1", "2", "2"))]
+    m = {x["method"]: x for x in methods(v, [{"session": "2027-01-04", "symbol": "AAA", "won": True}])}
+    assert [m[k]["vote"] for k in ("equal", "learned", "fixed")] == ["watch", "reject", "buy"]
+    assert m["equal"]["chance"] == pytest.approx(.4) and m["equal"]["loss"] == pytest.approx(.36) and m["fixed"]["chance"] > .4 > m["learned"]["chance"]
+    assert methods(v, [])[0]["loss"] is None

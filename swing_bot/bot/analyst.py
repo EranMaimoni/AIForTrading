@@ -27,7 +27,7 @@ from .company import _published
 from .prices import fetch
 from .run import append_csv, last_complete_session, next_open
 from .themes import CAPITAL, followed, long_view, picture, value
-from .weights import scored, weights
+from .weights import methods, scored, weights
 from .zacks import query
 
 STATE = Path(__file__).resolve().parents[1] / "state" / "analyst"
@@ -282,7 +282,14 @@ def ballots(state: Path, marks: dict, spy: pd.DataFrame) -> str:
     for role, name in ROLE_NAMES.items():
         mine = [x["edge"] for x in rows if x["role"] == role]
         L.append(f"| {name} | {w[role]:.2f} | {len(mine)} | {f'{sum(mine) / len(mine):+.3f}' if mine else '-'} |")
-    L += ["", "כולם מתחילים ב-1. דיוק חיובי: הסיכויים שנתן היו קרובים יותר למה שקרה.", "", "## הצבעות הוועדה", ""]
+    L += ["", "כולם מתחילים ב-1. דיוק חיובי: הסיכויים שנתן היו קרובים יותר למה שקרה.", ""]
+    ways = pd.DataFrame(methods(votes.to_dict("records"), rows))
+    L += ["## אותן הצבעות, שלוש שיטות ספירה", "", "| שיטה | קנייה / מעקב / דחייה | הצבעות שנמדדו | טעות ממוצעת (נמוך = טוב) |", "|---|---|---|---|"]
+    for method, name in (("equal", "בלי משקלים"), ("learned", "משקלים דינמיים (קובעת)"), ("fixed", "משקלים קבועים")):
+        x = ways[ways["method"] == method]
+        done = x["loss"].dropna().astype(float)
+        L.append(f"| {name} | {' / '.join(str((x['vote'] == k).sum()) for k in ('buy', 'watch', 'reject'))} | {len(done)} | {f'{done.mean():.3f}' if len(done) else '-'} |")
+    L += ["", "הטלת מטבע נותנת טעות של 0.250. בבדיקה על העבר אף שיטה לא הייתה טובה באופן מוכח (פרוטוקול 17).", "", "## הצבעות הוועדה", ""]
     for (when, symbol), v in sorted(votes.groupby(["decided_at", "symbol"]), reverse=True):
         k = v["weight"].astype(float)
         note = " (היה רוב לקנייה, אבל וטו או תוחלת נמוכה מדי עצרו אותה)" if len(v) > 1 and k[v["vote"] == "buy"].sum() > k.sum() / 2 and v["decision"].iloc[0] != "buy" else ""
