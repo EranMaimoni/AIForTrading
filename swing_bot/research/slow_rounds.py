@@ -5,7 +5,8 @@ D=I.Info(); P=np.load('../data/panel_info.npz',allow_pickle=True); V=P['valid'];
 LAST=np.where(V.any(0),len(V)-1-np.argmax(V[::-1],0),-1); hair=P['hair']; Z=np.load('../data/slow.npz'); d=D.dates; SPY=pd.Series(D.spy).pct_change().fillna(0).values; ST=I.STAGES; A0,B0='2019-07-01','2026-12-31'
 F,T,A,up=Z['F'],Z['T'],Z['A'],Z['up']; f0=lambda x:np.nan_to_num(x)
 SC={'F':F,'T':T,'FT':f0(F)+f0(T),'FU':np.where(up,f0(F),-9),'FA':f0(F)+f0(A),'FTA':f0(F)+f0(T)+f0(A)}
-wk=np.flatnonzero((D.week_date>='2019-06-20')&(np.diff(D.start)>0)); per=D.week_date[wk].to_period('M'); mo=wk[np.r_[True,per[1:]!=per[:-1]]]
+wk=np.flatnonzero((D.week_date>='2019-06-20')&(np.diff(D.start)>=900));   # two weeks hold 22 and 2 stocks because of missing data: the week before stays in force
+per=D.week_date[wk].to_period('M'); mo=wk[np.r_[True,per[1:]!=per[:-1]]]
 def sim(p,weeks,k=30,keep=150):
     """equal weights set again at each decision, traded at the next close; a dead stock is sold at its last price less the haircut"""
     r=np.zeros(len(d)); held=np.zeros(0,int); w0=np.zeros(D.N); log=[]; born={}; ages=[]
