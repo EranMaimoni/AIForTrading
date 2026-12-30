@@ -24,6 +24,7 @@
 | סיבוב 10: איכות, ממוצע 200 שבועות ו-RSI | `turn_*.py` |
 | סיבוב 11: דרכי כניסה, DCA וסולם | `entry_rounds.py` |
 | סיבוב 12: מתי מוכרים | `exit_rounds.py` |
+| סיבוב 13: תזמון מדד רחב | `index_timing.py`, `index_cape.py` |
 | בדיקת השבועות החסרים | `thin2.py` |
 | השפעת הדולר-שקל | `shekel.py` |
 | השוואת הבוט החי למחקר | `parity_*.py`, `replay_run.py` |
