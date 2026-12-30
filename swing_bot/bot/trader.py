@@ -104,7 +104,17 @@ def rank(x: pd.Series) -> pd.Series:
 
 
 def choose(name: str, x: pd.DataFrame, company: pd.Series | None) -> pd.Series:
-    """Score of the stocks that pass the rule, best first."""
+    """Score of the stocks that pass the rule, best first. A suffix asks for good company information too (protocol 23)."""
+    name, _, need = name.partition("+")
+    if need:
+        if company is None or company.empty:
+            return pd.Series(dtype=float)
+        s, known, fund = choose(name, x, None), company.reindex(x.index), pd.Series(x.index.isin(list(FUNDS)), index=x.index)
+        good = {"half": known >= known.median(), "best": known.rank(ascending=False) <= KEEP, "sum": known.notna()}[need] | fund
+        s = s[good.reindex(s.index)]
+        if need == "sum":
+            s = rank(s) + rank(known).reindex(s.index).fillna(0)
+        return s.sort_values(ascending=False, kind="stable")
     if name in ("L2", "L3", "M1"):
         trend = rank(sum(rank(x[k]).fillna(0) for k in ("year", "over200", "peak")))
     if name in ("L1", "L2"):
