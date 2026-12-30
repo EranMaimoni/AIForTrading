@@ -219,7 +219,8 @@ def due_now(state: dict, last, entry: str) -> set[str]:
     return out
 
 
-def run(now: datetime, folder: Path = STATE, write: bool = True) -> dict:
+def run(now: datetime, folder: Path = STATE, write: bool = True, need_information: bool = False) -> dict:
+    """`need_information`: download the facts about companies even when the long sleeve does not need them tonight."""
     universe = pd.read_csv(ROOT / "universe.csv", keep_default_na=False)
     names = dict(zip(universe["symbol"], universe["name"])) | FUNDS
     last, entry = last_complete_session(now), str(next_open(now))
@@ -241,17 +242,18 @@ def run(now: datetime, folder: Path = STATE, write: bool = True) -> dict:
         total = sum(b.equity for b in books.values())
         equity.append({"date": str(t.date()), "trader": round(total, 2), "spy": round(state["spy"], 2), "trader_day_pct": round(100 * (total / before - 1), 3), "spy_day_pct": round(100 * (state["spy"] / spy_before - 1), 3)} | {k: round(b.equity, 2) for k, b in books.items()})
 
-    due, scores, rows = due_now(state, last, entry), None, []
-    if "long" in due:
+    due, parts, rows = due_now(state, last, entry), None, []
+    if "long" in due or need_information:
         try:
-            scores = company.score(Market(panel, spy, MIN_PRICE), last, company.download(last), panel.values["split"])
+            parts = company.parts(Market(panel, spy, MIN_PRICE), last, company.download(last), panel.values["split"])
         except ConnectionError as e:
             print(e)
-        if scores is None or scores.empty:
+        if parts is None or parts.empty:
             print("no fresh company information: the long sleeve waits for the next run")
             due.discard("long")
+    x, stamp = picture(panel), now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     if due:
-        rows = decide(books, picture(panel), scores, entry, due, now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"))
+        rows = decide(books, x, None if parts is None else company.total(parts), entry, due, stamp)
         state["decided"] |= {k: str(last) for k in due}
     rows = [r | {"name": names.get(r["symbol"], "")} for r in rows]
     if write:
@@ -262,13 +264,17 @@ def run(now: datetime, folder: Path = STATE, write: bool = True) -> dict:
         if len(vetoes):
             follow(vetoes, panel, spy).to_csv(folder / "vetoes_followed.csv", index=False)
         save(state, folder)
-    return {"state": state, "orders": rows, "trades": trades, "equity": equity, "due": due}
+    return {"state": state, "orders": rows, "trades": trades, "equity": equity, "due": due,
+            "market": {"last": last, "entry": entry, "panel": panel, "spy": spy, "picture": x, "parts": parts, "stamp": stamp, "on_time": entry == str(next_session(last))}}
 
 
 def save(state: dict, folder: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "state.json").write_text(json.dumps(state | {"books": [b.to_dict() for b in state["books"].values()]}, separators=(",", ":")))
     (folder / "REPORT.md").write_text(render(state, folder))
+    if (folder / "equity.csv").exists():
+        from . import chart
+        chart.draw(folder)
 
 
 def veto(symbol: str, why: str, source: str, now: datetime, folder: Path = STATE) -> dict:
@@ -327,7 +333,7 @@ def render(state: dict, folder: Path) -> str:
          "| | שווי | מההתחלה |", "|---|---|---|", f"| **הבוט** | {total:,.0f}$ | {pct(100 * (total / CAPITAL - 1))} |", f"| S&P 500 | {state['spy']:,.0f}$ | {pct(100 * (state['spy'] / CAPITAL - 1))} |", f"| **הפרש** | | {pct(100 * (total - state['spy']) / CAPITAL)} |", ""]
     if len(e):
         g, t = verdict(e)
-        L += [f"ימי מסחר: {len(e)}. הבוט ניצח ב-{int((e['trader_day_pct'] > e['spy_day_pct']).sum())} מהם. " + (f"קצב מול S&P: {pct(g, 1)} לשנה, t={t:.1f}." if len(e) >= 60 else "מוקדם מדי למסקנה."), "", "## יום אחרי יום", "", "| יום | הבוט | S&P 500 | הפרש ביום | הפרש מצטבר |", "|---|---|---|---|---|"]
+        L += [f"ימי מסחר: {len(e)}. הבוט ניצח ב-{int((e['trader_day_pct'] > e['spy_day_pct']).sum())} מהם. " + (f"קצב מול S&P: {pct(g, 1)} לשנה, t={t:.1f}." if len(e) >= 60 else "מוקדם מדי למסקנה."), "", "![הבוט מול S&P 500](chart.png)", "", "## יום אחרי יום", "", "| יום | הבוט | S&P 500 | הפרש ביום | הפרש מצטבר |", "|---|---|---|---|---|"]
         L += [f"| {r.date} | {pct(r.trader_day_pct)} | {pct(r.spy_day_pct)} | {pct(r.trader_day_pct - r.spy_day_pct)} | {pct(100 * (r.trader - r.spy) / CAPITAL)} |" for r in e.tail(30).iloc[::-1].itertuples()] + [""]
     L += ["## לפי סוג עסקה", "", "| סוג | תשואה | מול S&P | עסקאות שנסגרו | הצליחו | ממוצע לעסקה |", "|---|---|---|---|---|---|"]
     for k, b in books.items():
@@ -357,25 +363,28 @@ def render(state: dict, folder: Path) -> str:
 
 
 def today(state: dict, folder: Path) -> str:
-    """The daily message in Hebrew, computed only from the ledger."""
+    """The daily message in Hebrew, computed only from the ledger: first the trades, then the comparison (the chart is sent with it)."""
     csv = lambda n: pd.read_csv(folder / n, keep_default_na=False) if (folder / n).exists() else pd.DataFrame()
     e, tr, books, day = csv("equity.csv"), csv("trades.csv"), state["books"], state["last_session"]
-    names = {k: f"{k} ({v})" for k, v in FUNDS.items()}
+    name = lambda k: f"{k} ({FUNDS[k]})" if k in FUNDS else k
     total, held = sum(b.equity for b in books.values()), [(k, p) for k, b in books.items() for p in b.positions]
     if e.empty:
-        L = [f"**הבוט עוד לא התחיל לסחור.** {CAPITAL:,.0f}$ מוכנים."]
+        L = [f"**הבוט עוד לא התחיל לסחור.** {CAPITAL:,.0f}$ מוכנים.", ""]
     else:
+        L = [f"**העסקאות של {day}**", ""]
+        sold = tr[tr["exit"] == day] if len(tr) else tr
+        done = [f"| קנייה | {name(p.symbol)} | {SLEEVES[k]['label']} | {p.entry_price:,.2f}$ | {p.shares * p.entry_price:,.0f}$ | |" for k, p in held if p.entry_session == day]
+        done += [f"| קנייה | {name(t.symbol)} | {SLEEVES[t.book]['label']} | {float(t.entry_price):,.2f}$ | {float(t.shares) * float(t.entry_price):,.0f}$ | |" for t in sold.itertuples() if t.entry == day]
+        done += [f"| מכירה, {WHY[t.reason]} | {name(t.symbol)} | {SLEEVES[t.book]['label']} | {float(t.exit_price):,.2f}$ | {float(t.shares) * float(t.exit_price):,.0f}$ | {pct(float(t.return_pct), 1)}, {float(t.pnl):+,.0f}$ |" for t in sold.itertuples()]
+        L += ["| פעולה | מניה | סוג | מחיר | סכום | תוצאה |", "|---|---|---|---|---|---|"] + done if done else ["לא בוצעו עסקאות."]
         x = e.iloc[-1]
-        L = [f"**יום המסחר {day}**", "", "| | היום | מההתחלה | שווי |", "|---|---|---|---|",
-             f"| **הבוט** | {pct(x.trader_day_pct)} | {pct(100 * (total / CAPITAL - 1))} | {total:,.0f}$ |",
-             f"| S&P 500 | {pct(x.spy_day_pct)} | {pct(100 * (state['spy'] / CAPITAL - 1))} | {state['spy']:,.0f}$ |",
-             f"| **הפרש** | {pct(x.trader_day_pct - x.spy_day_pct)} | {pct(100 * (total - state['spy']) / CAPITAL)} | {total - state['spy']:+,.0f}$ |", "",
-             f"הבוט ניצח ב-{int((e['trader_day_pct'] > e['spy_day_pct']).sum())} מ-{len(e)} ימים."]
-    bought = [f"{names.get(p.symbol, p.symbol)} {SLEEVES[k]['label']}" for k, p in held if p.entry_session == day]
-    sold = [f"{t.symbol} {pct(float(t.return_pct), 1)} ({WHY[t.reason]})" for t in tr[tr["exit"] == day].itertuples()] if len(tr) else []
-    wait = [f"{names.get(o.symbol, o.symbol)} {SLEEVES[k]['label']}" for k, b in books.items() for o in b.orders]
-    leave = [p.symbol for _, p in held if p.exit_reason]
-    for title, items in (("נקנו היום", bought), ("נמכרו היום", sold), ("יימכרו בפתיחה הבאה", leave), ("ייקנו בפתיחה הבאה", wait)):
+        L += ["", "**מול S&P 500**", "", "| | היום | מההתחלה | שווי |", "|---|---|---|---|",
+              f"| **הבוט** | {pct(x.trader_day_pct)} | {pct(100 * (total / CAPITAL - 1))} | {total:,.0f}$ |",
+              f"| S&P 500 | {pct(x.spy_day_pct)} | {pct(100 * (state['spy'] / CAPITAL - 1))} | {state['spy']:,.0f}$ |",
+              f"| **הפרש** | {pct(x.trader_day_pct - x.spy_day_pct)} | {pct(100 * (total - state['spy']) / CAPITAL)} | {total - state['spy']:+,.0f}$ |", "",
+              f"הבוט ניצח ב-{int((e['trader_day_pct'] > e['spy_day_pct']).sum())} מ-{len(e)} ימים.", ""]
+    wait = [f"{name(o.symbol)} {SLEEVES[k]['label']}" for k, b in books.items() for o in b.orders]
+    for title, items in (("יימכרו בפתיחה הבאה", [p.symbol for _, p in held if p.exit_reason]), ("ייקנו בפתיחה הבאה", wait)):
         L.append(f"- **{title}:** " + (", ".join(items) or "אין"))
     if held:
         g = sorted(((p.last_close / p.entry_price - 1) * 100, p.symbol) for _, p in held)
@@ -394,12 +403,19 @@ def main(argv=None, now: datetime | None = None) -> int:
         (STATE / "REPORT.md").write_text(render(load(STATE / "state.json"), STATE))
         return 0
     if a.command == "today":
-        print(today(load(STATE / "state.json"), STATE))
+        from . import chart, league
+        state, table = load(STATE / "state.json"), league.load(league.STATE / "state.json")
+        print(today(state, STATE))
+        print("\n" + (league.today(table) if table else "הליגה עוד לא התחילה."))
+        print("chart:", chart.draw(STATE))
         return 0
     if a.command == "veto":
         print("cancelled:", veto(a.symbol, a.why, a.source, now))
         return 0
-    r = run(now, write=a.command == "run")
+    from . import league                          # it is built on this module
+    table, last = league.load(league.STATE / "state.json"), last_complete_session(now)
+    r = run(now, write=a.command == "run", need_information=table is None or league.due(table, last))
+    league.run(r["market"], write=a.command == "run")
     print("decided:", sorted(r["due"]) or "nothing due", "| closed trades:", len(r["trades"]))
     for x in r["equity"][-3:]:
         print(f"{x['date']}: trader {x['trader_day_pct']:+.2f}%, SPY {x['spy_day_pct']:+.2f}% | since the start {x['trader'] / CAPITAL * 100 - 100:+.2f}% against {x['spy'] / CAPITAL * 100 - 100:+.2f}%")

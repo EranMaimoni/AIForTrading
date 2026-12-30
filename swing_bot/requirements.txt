@@ -1,6 +1,7 @@
 numpy>=2.0
 pandas>=2.2
 requests>=2.31
+matplotlib>=3.11      # writes Hebrew from right to left by itself
 
 # tests and research only
 pytest>=8.0

@@ -162,6 +162,6 @@ def test_the_daily_message_comes_from_the_ledger(tmp_path):
     b.session("2026-01-05", lambda s: bar(100, 102, 99, 102), FLAT)
     b.orders.append(Order("QQQ", "2026-01-06", 1.0, 0.0, 100.0))
     pd.DataFrame([{"date": "2026-01-05", "trader_day_pct": 1.0, "spy_day_pct": 0.5}]).to_csv(tmp_path / "equity.csv", index=False)
-    pd.DataFrame([{"book": "short", "symbol": "Y", "exit": "2026-01-05", "return_pct": -3.2, "reason": "stop"}]).to_csv(tmp_path / "trades.csv", index=False)
+    pd.DataFrame([{"book": "short", "symbol": "Y", "exit": "2026-01-05", "return_pct": -3.2, "reason": "stop", "entry": "2026-01-02", "entry_price": 10, "exit_price": 9.7, "shares": 300, "pnl": -98}]).to_csv(tmp_path / "trades.csv", index=False)
     text = T.today(state, tmp_path)
-    assert "+0.50%" in text and "X קצרות" in text and "-3.2% (סטופ)" in text and 'QQQ (נאסד"ק 100)' in text and "1 מ-1 ימים" in text
+    assert "+0.50%" in text and "| קנייה | X | קצרות | 100.00$" in text and "מכירה, סטופ | Y" in text and "-3.2%, -98$" in text and text.index("קנייה") < text.index("מול S&P 500") and 'QQQ (נאסד"ק 100)' in text and "1 מ-1 ימים" in text

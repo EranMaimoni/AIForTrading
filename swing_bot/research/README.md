@@ -32,6 +32,7 @@
 | סיבוב 17: מניות דואליות ותיק ממונף | `dual_data.py`, `dual_rounds.py`, `dual_break.py`, `dual_intra.py`, `dual_real.py`, `lever_rounds.py`, `combo15.py` |
 | סיבוב 18: מעקב אחרי ממליצים | `scouts_test.py`, `cong_data.py`, `cong_rounds.py` |
 | סיבוב 19: הסוחר | `trader_rounds.py`, `trader_break.py`, `trader_size.py`, `trader_parity.py`, `trader_cash.py`, `trader_funds.py`, `trader_info.py` |
+| סיבוב 20: ליגה של 50 בוטים | `league_rounds.py` |
 | בדיקת השבועות החסרים | `thin2.py` |
 | השפעת הדולר-שקל | `shekel.py` |
 | השוואת הבוט החי למחקר | `parity_*.py`, `replay_run.py` |
