@@ -38,7 +38,7 @@ def fetch(symbol: str, start: str, end: str, tries: int = 5) -> pd.DataFrame | N
     }
     for attempt in range(tries):
         try:
-            r = _session().get(URL.format(symbol.replace(".", "-")), params=params, timeout=25)
+            r = _session().get(URL.format(symbol if symbol.endswith(".TA") else symbol.replace(".", "-")), params=params, timeout=25)
             if r.status_code in (400, 404):
                 return None
             if r.status_code == 429:
