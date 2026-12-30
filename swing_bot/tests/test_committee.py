@@ -1,0 +1,54 @@
+import json
+
+import pytest
+
+from bot import committee as c
+
+
+def form(role="valuer", vote="buy", **k):
+    return {"role": role, "vote": vote, "beats_spy": .5, "bear": [.5, .3], "base": [1.4, .5], "bull": [2.0, .2], "reason": "r", "against": "a", "breaks": "b", "sources": ["https://a.com/1", "https://b.com/2"]} | k
+
+
+def five(*votes, **k):
+    return [form(r, v) for r, v in zip(c.ROLES, votes)]
+
+
+def test_majority_and_no_majority():
+    assert c.decide(five("buy", "buy", "buy", "reject", "reject"))[0] == "buy"
+    assert c.decide(five("reject", "watch", "reject", "buy", "reject"))[0] == "reject"
+    assert c.decide(five("buy", "buy", "watch", "reject", "reject"))[0] == "watch"
+
+
+def test_only_the_accountant_can_stop_a_purchase():
+    v = five("watch", "buy", "buy", "buy", "buy")
+    v[1]["veto"] = True
+    assert c.decide(v)[0] == "buy"
+    v[0]["veto"] = True
+    assert c.decide(v) == ("watch", "veto of the accountant")
+    v = five("reject", "reject", "reject", "buy", "buy"); v[0]["veto"] = True
+    assert c.decide(v)[0] == "reject"
+
+
+def test_pooled_scenarios_are_not_moved_by_one_extreme_analyst():
+    v = five(*["buy"] * 5); v[0]["bull"] = [50.0, .2]
+    p = c.pooled(v)
+    assert p["bull"] == (2.0, pytest.approx(.2)) and sum(q for _, q in p.values()) == pytest.approx(1)
+
+
+def test_forms_are_checked():
+    assert c.problems(form(), "valuer") == []
+    for k in (dict(vote="maybe"), dict(beats_spy=1.2), dict(bull=[1.1, .2]), dict(base=[1.4, .9]), dict(bear=None), dict(reason=" "), dict(sources=["https://a.com/1"]), dict(role="skeptic")):
+        assert c.problems(form(**k), "valuer"), k
+
+
+def test_a_missing_vote_stops_the_count(tmp_path):
+    for v in five(*["buy"] * 5)[:4]:
+        (tmp_path / f"{v['role']}.json").write_text(json.dumps(v))
+    with pytest.raises(SystemExit, match="expectations"):
+        c.load(tmp_path)
+
+
+def test_the_sheets_never_enter_the_repository():
+    from datetime import datetime, timezone
+    with pytest.raises(SystemExit, match="outside"):
+        c.brief("AAA", datetime.now(timezone.utc), c.analyst.STATE / "x")
