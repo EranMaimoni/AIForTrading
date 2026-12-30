@@ -18,7 +18,7 @@ import argparse
 import csv
 import json
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -63,6 +63,17 @@ def picture(bars: pd.DataFrame, spy: pd.DataFrame) -> dict:
     old = v.iloc[-130:-10]
     out = {"volume": float(v.tail(10).mean() / old.median()) if len(old) >= 20 else float("nan"), "average50": float(c.iloc[-1] / c.tail(50).mean() - 1), "high": float(c.iloc[-1] / c.tail(252).max() - 1), "d10": back(10), "d63": back(63)}
     return out | {"signal": out["volume"] >= HOT and out["average50"] > 0 and out["d10"] > 0}
+
+
+def long_view(bars: pd.DataFrame) -> str:
+    """For information, not a rule (protocol 11): distance from the 200-week average, and the weekly RSI of the last 4 weeks."""
+    c = bars["close"] * bars["factor"]
+    week = c.groupby(c.index.to_period("W-FRI")).last()
+    move = week.diff()
+    up, down = (x.ewm(alpha=1 / 14, adjust=False, min_periods=14).mean() for x in (move.clip(lower=0), -move.clip(upper=0)))
+    rsi = (100 * up / (up + down)).tail(4)
+    far = f"{c.iloc[-1] / c.tail(1000).mean() - 1:+.0%}" if len(c) >= 740 else "short history"
+    return f"200-week average {far} | weekly RSI {' '.join(f'{x:.0f}' for x in rsi)}"
 
 
 def simulate(ideas: list[dict], marks: dict, spy: pd.DataFrame, start: str) -> dict:
@@ -250,9 +261,9 @@ def main(argv=None, state: Path = STATE, now: datetime | None = None) -> int:
         append_csv(state / "scans.csv", [{"at": at, "note": a.what}])
     elif a.command == "look":
         for s in names or sorted({x["symbol"] for x in ideas if x["action"] == "watch"}):
-            bars = fetch(s.upper(), "2025-10-01", str(last_complete_session(now)))
+            bars = fetch(s.upper(), str(now.date() - timedelta(days=1500)), str(last_complete_session(now)))
             v = picture(bars, spy) if bars is not None and len(bars) >= MIN_DAYS else None
-            print(s.upper(), "no price" if v is None else f"{'SIGNAL' if v['signal'] else 'quiet '} volume x{v['volume']:.1f} | against the 50-day average {v['average50']:+.0%} | from the high {v['high']:+.0%} | against SPY: 10 days {v['d10']:+.0%}, 63 days {v['d63']:+.0%}")
+            print(s.upper(), "no price" if v is None else f"{'SIGNAL' if v['signal'] else 'quiet '} volume x{v['volume']:.1f} | against the 50-day average {v['average50']:+.0%} | from the high {v['high']:+.0%} | against SPY: 10 days {v['d10']:+.0%}, 63 days {v['d63']:+.0%} | {long_view(bars)}")
         return 0
     elif a.command != "report":
         r = dict(zip(FIELDS, (at, str(next_open(now)), a.command, a.what.upper(), a.theme, a.event or str(now.astimezone(NEW_YORK).date()), a.change, a.why, a.breaks, a.months or "", " ".join(a.source))))

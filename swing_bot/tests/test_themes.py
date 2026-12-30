@@ -80,3 +80,9 @@ def test_a_quiet_stock_waits_for_volume_and_may_then_be_bought_late():
     assert "days ago" in t.check(idea(), [], empty, hot, spy, late)[0]
     assert t.check(idea(), [idea(action="watch")], empty, hot, spy, late) == []
     assert "days ago" in t.check(idea(), [idea(action="watch")], empty, hot, spy, date(2027, 9, 1))[0]
+
+
+def test_long_view_shows_distance_and_a_weekly_oscillator():
+    down = bars(list(range(1100, 100, -1)), start="2023-01-02")
+    assert "-83%" in t.long_view(down) and t.long_view(down).endswith("weekly RSI 0 0 0 0")
+    assert "short history" in t.long_view(bars([100] * 200))
