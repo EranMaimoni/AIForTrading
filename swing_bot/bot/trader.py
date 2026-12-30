@@ -407,7 +407,9 @@ def main(argv=None, now: datetime | None = None) -> int:
         state, table = load(STATE / "state.json"), league.load(league.STATE / "state.json")
         print(today(state, STATE))
         print("\n" + (league.today(table) if table else "הליגה עוד לא התחילה."))
-        print("chart:", chart.draw(STATE))
+        picture_file = chart.draw(STATE)
+        if picture_file:
+            print("chart:", picture_file)
         return 0
     if a.command == "veto":
         print("cancelled:", veto(a.symbol, a.why, a.source, now))
