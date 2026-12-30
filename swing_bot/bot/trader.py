@@ -32,7 +32,7 @@ from .us_calendar import decision_session, next_session
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / "state" / "trader"
 LIQUID, LIST_DAYS, HISTORY_DAYS = 1500, 28, 460          # the list of the most traded stocks is made again every four weeks
-CAPITAL, COMMISSION, SPY_COST = 1_000_000.0, 2.5, 0.0002       # large, so that the commission does not matter
+CAPITAL, COMMISSION, SPY_COST = 50_000.0, 2.5, 0.0002
 TIERS = [(200e6, 0.0005), (50e6, 0.001), (20e6, 0.0015), (0, 0.0025)]
 MIN_PRICE, BARS, KEEP, POOL = 5.0, 253, 200, 50
 SLEEVES = {

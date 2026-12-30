@@ -19,16 +19,16 @@ def test_without_trades_the_book_is_spy():
     b = T.new_books()["short"]
     for _ in range(3):
         b.session("2026-01-05", lambda s: None, {"overnight": 1.01, "intraday": 0.98})
-    assert b.equity == pytest.approx(200_000 * (1.01 * 0.98) ** 3)
+    assert b.equity == pytest.approx(T.CAPITAL * 0.2 * (1.01 * 0.98) ** 3)
 
 
 def test_a_trade_pays_the_commission_on_the_stock_and_on_spy_both_ways():
     b = T.new_books()["short"]
     b.orders.append(Order("X", "2026-01-05", 1.0, 0.0, 100.0))
     b.session("2026-01-05", lambda s: bar(100, 101, 99, 100), FLAT)
-    p, value = b.positions[0], 200_000 / 3
+    p, value = b.positions[0], T.CAPITAL * 0.2 / 3
     assert (p.stop, p.target) == (97, 103)
-    assert b.equity == pytest.approx(200_000 - 2 * T.COMMISSION - (value + T.COMMISSION) * T.SPY_COST)
+    assert b.equity == pytest.approx(T.CAPITAL * 0.2 - 2 * T.COMMISSION - (value + T.COMMISSION) * T.SPY_COST)
     p.exit_reason = "time"
     before = b.equity
     b.session("2026-01-06", lambda s: bar(100, 101, 99, 100), FLAT)
@@ -110,6 +110,6 @@ def test_state_survives_a_round_trip_and_the_report_renders(tmp_path):
     (tmp_path / "state.json").write_text(json.dumps(state | {"books": [b.to_dict() for b in books.values()]}))
     again = T.load(tmp_path / "state.json")
     assert again["books"]["short"].orders == books["short"].orders and isinstance(again["books"]["long"], T.Sleeve)
-    pd.DataFrame([{"date": "2026-01-05", "trader": 1_010_000, "spy": 1_005_000, "trader_day_pct": 1.0, "spy_day_pct": 0.5}]).to_csv(tmp_path / "equity.csv", index=False)
+    pd.DataFrame([{"date": "2026-01-05", "trader": 1.01 * T.CAPITAL, "spy": 1.005 * T.CAPITAL, "trader_day_pct": 1.0, "spy_day_pct": 0.5}]).to_csv(tmp_path / "equity.csv", index=False)
     text = T.render(again, tmp_path)
     assert "2026-01-05" in text and "+0.50%" in text and "97.00" in text
