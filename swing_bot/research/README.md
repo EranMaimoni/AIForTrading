@@ -29,7 +29,7 @@
 | סיבוב 14: חברות קטנות שהפכו לענקיות | `small_data.py`, `small_rounds.py`, `small_more.py`, `small_save.py` |
 | סיבוב 15: בוט האנליסט | `analyst_rounds.py` |
 | סיבוב 16: משקלים לוועדה | `vote_rounds.py` |
-| סיבוב 17: מניות דואליות ותיק ממונף | `dual_data.py`, `dual_rounds.py`, `dual_break.py`, `dual_intra.py`, `lever_rounds.py` |
+| סיבוב 17: מניות דואליות ותיק ממונף | `dual_data.py`, `dual_rounds.py`, `dual_break.py`, `dual_intra.py`, `lever_rounds.py`, `combo15.py` |
 | בדיקת השבועות החסרים | `thin2.py` |
 | השפעת הדולר-שקל | `shekel.py` |
 | השוואת הבוט החי למחקר | `parity_*.py`, `replay_run.py` |
