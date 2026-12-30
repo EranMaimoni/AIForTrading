@@ -266,7 +266,7 @@ def render(ideas, marks, spy, book) -> str:
     return "\n".join(L)
 
 
-ROLE_NAMES = {"accountant": "רואה החשבון", "valuer": "מעריך השווי", "industry": "מומחה הענף", "skeptic": "הספקן", "expectations": "אנליסט הציפיות", "technical": "המנתח הטכני"}
+ROLE_NAMES = {"accountant": "רואה החשבון", "valuer": "מעריך השווי", "industry": "מומחה הענף", "skeptic": "הספקן", "expectations": "אנליסט הציפיות", "technical": "המנתח הטכני", "social": "מומחה הרשתות"}
 
 
 def ballots(state: Path) -> str:

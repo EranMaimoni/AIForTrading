@@ -1,4 +1,4 @@
-"""The committee behind the analyst book: six independent analysts, each with one job, and a vote.
+"""The committee behind the analyst book: seven independent analysts, each with one job, and a vote.
 
     python -m bot.committee brief SYMBOL --out DIR        one sheet per role, with only the numbers that role needs
     python -m bot.committee chart SYMBOL --out DIR        the technician's sheet: a blind chart
@@ -25,7 +25,7 @@ from .prices import fetch
 from .run import append_csv, last_complete_session, next_open
 
 ROLES = analyst.ROLE_NAMES
-SEES = {"accountant": ("business", "cash", "red"), "valuer": ("business", "cash", "price"), "industry": ("business",), "skeptic": ("business", "cash", "price", "chart", "red"), "expectations": ("price", "chart")}
+SEES = {"accountant": ("business", "cash", "red"), "valuer": ("business", "cash", "price"), "industry": ("business",), "skeptic": ("business", "cash", "price", "chart", "red"), "expectations": ("price", "chart"), "social": ("chart",)}
 VOTES, MONTHS = ("buy", "watch", "reject"), 36
 CASES = ("bear", "base", "bull")
 

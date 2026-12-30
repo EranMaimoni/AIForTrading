@@ -60,9 +60,9 @@ def test_the_report_says_when_a_majority_was_stopped(tmp_path):
     assert "עצרו אותה" in t and t.count("| קנייה |") == 3 and c.analyst.ballots(tmp_path / "none") == ""
 
 
-def test_six_members_need_four_votes():
-    v = five("buy", "buy", "buy", "watch", "watch", "watch")
-    assert len(v) == 6 and c.decide(v)[0] == "watch"
+def test_seven_members_need_four_votes():
+    v = five("buy", "buy", "buy", "watch", "watch", "watch", "reject")
+    assert len(v) == 7 and c.decide(v)[0] == "watch"
     v[5]["vote"] = "buy"
     assert c.decide(v)[0] == "buy"
 
@@ -80,3 +80,7 @@ def test_the_blind_chart_hides_the_price_and_the_dates_and_survives_a_split():
     text, t = c.blind(bars, bars)
     assert t["close"].iloc[-1] == 100 and t["close"].pct_change().abs().max() < .002 and list(t.index[[0, -1]]) == [-1100, -1]
     assert "20" + "26" not in text and "against the index: 21 days +0%" in text and "RSI 14: daily 100" in text
+
+
+def test_every_member_has_a_sheet_and_the_social_analyst_sees_no_valuation():
+    assert set(c.SEES) | {"technical"} == set(c.ROLES) and c.SEES["social"] == ("chart",)
