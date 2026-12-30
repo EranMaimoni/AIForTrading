@@ -10,20 +10,34 @@ Nothing is ever sent to a broker.
 """
 from __future__ import annotations
 
+import argparse
+import json
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from . import company
 from .broker import Book, Order, Rules
+from .dynamic import Market
 from .indicators import cost_per_side, wilder
+from .prices import fetch, load_panel
+from .run import append_csv, check_data, last_complete_session, next_open, week_of
+from .us_calendar import decision_session, next_session
 
-CAPITAL, COMMISSION, SPY_COST = 10_000.0, 1.0, 0.0002
+ROOT = Path(__file__).resolve().parents[1]
+STATE = ROOT / "state" / "trader"
+LIQUID, LIST_DAYS, HISTORY_DAYS = 1500, 28, 460          # the list of the most traded stocks is made again every four weeks
+CAPITAL, COMMISSION, SPY_COST = 1_000_000.0, 2.5, 0.0002       # large, so that the commission does not matter
 TIERS = [(200e6, 0.0005), (50e6, 0.001), (20e6, 0.0015), (0, 0.0025)]
 MIN_PRICE, BARS, KEEP, POOL = 5.0, 253, 200, 50
 SLEEVES = {
-    "short": {"label": "קצרות", "share": 0.2, "pick": "S1", "top": 500, "daily": True, "rules": Rules(3, 3, 3, 0, 10, COMMISSION)},
-    "medium": {"label": "בינוניות", "share": 0.3, "pick": "M1", "top": 1000, "daily": False, "rules": Rules(5, 5, 10, 5, 60, COMMISSION)},
+    "short": {"label": "קצרות", "share": 0.2, "pick": "S2", "top": 500, "daily": True, "rules": Rules(3, 3, 3, 0, 10, COMMISSION)},
+    "medium": {"label": "בינוניות", "share": 0.3, "pick": "M3", "top": 1000, "daily": False, "rules": Rules(5, 5, 10, 5, 60, COMMISSION)},
     "long": {"label": "ארוכות", "share": 0.5, "pick": "L1", "top": 1000, "daily": False, "rules": Rules(7, 5, 0, 5, 252, COMMISSION)},
 }
 
@@ -101,15 +115,15 @@ def choose(name: str, x: pd.DataFrame, company: pd.Series | None) -> pd.Series:
     return s.dropna().sort_values(ascending=False, kind="stable")
 
 
-def decide(books: dict[str, Sleeve], x: pd.DataFrame, company: pd.Series | None, entry: str, weekly: bool, stamp: str = "", choice=choose, picks: dict | None = None) -> list[dict]:
-    """After a close: schedule exits, raise stops, write orders for the open of `entry`. Returns the new orders."""
+def decide(books: dict[str, Sleeve], x: pd.DataFrame, company: pd.Series | None, entry: str, due: set[str], stamp: str = "", choice=choose, picks: dict | None = None) -> list[dict]:
+    """After a close, for the sleeves in `due`: schedule exits, raise stops, write orders for the open of `entry`."""
     ok = x[x["traded"] & (x["price"] >= MIN_PRICE) & (x["bars"] >= BARS - 3) & (x["atr"] > 0)]
     ok = ok.sort_values("money", ascending=False)
     atr, cost = x["atr"].where(x["traded"]), cost_per_side(x["money"], TIERS)
     taken, rows = set().union(*(b.held() for b in books.values())), []
     for name, b in books.items():
         spec = SLEEVES[name]
-        if not (weekly or spec["daily"]):
+        if name not in due:
             continue
         s = choice((picks or {}).get(name, spec["pick"]), ok.head(spec["top"]), company)
         keep = set(s.index[:KEEP]) if name == "long" and len(s) >= KEEP else None
@@ -119,3 +133,174 @@ def decide(books: dict[str, Sleeve], x: pd.DataFrame, company: pd.Series | None,
             taken.add(k)
             rows.append({"decided_at": stamp, "entry": entry, "sleeve": name, "symbol": k, "price": round(float(x["price"][k]), 4), "atr": round(float(atr[k]), 4), "score": round(float(s[k]), 4)})
     return rows
+
+
+# ---------------------------------------------------------------------- the nightly run
+def liquid(state: Path, last, universe: pd.DataFrame, workers: int = 8) -> list[str]:
+    """The LIQUID most traded stocks; the whole market is looked at once in LIST_DAYS."""
+    path = state / "liquid.csv"
+    if path.exists():
+        x = pd.read_csv(path, keep_default_na=False)
+        if (pd.Timestamp(last) - pd.Timestamp(x["made"].iloc[0])).days < LIST_DAYS:
+            return list(x["symbol"])
+    start = str(last - timedelta(days=45))
+
+    def money(k):
+        try:
+            b = fetch(k, start, str(last))
+        except ConnectionError:
+            return None
+        return None if b is None or len(b) < 15 else float(b["dollar_volume"].tail(20).median())
+
+    with ThreadPoolExecutor(workers) as pool:
+        m = pd.Series(list(pool.map(money, universe["symbol"])), index=universe["symbol"], dtype=float)
+    if m.notna().mean() < 0.75:
+        raise RuntimeError(f"only {m.notna().sum()} of {len(m)} stocks answered")
+    best = m.dropna().sort_values(ascending=False).index[:LIQUID]
+    state.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"symbol": best, "made": str(last)}).to_csv(path, index=False)
+    return list(best)
+
+
+def picture(panel) -> pd.DataFrame:
+    """`measure` in the dollars quoted at the last close."""
+    f = panel["factor"].ffill()
+    f = f / f.iloc[-1]
+    return measure(panel["close"] * f, panel["high"] * f, panel["low"] * f, panel["dollar_volume"])
+
+
+def moves(spy: pd.DataFrame) -> pd.DataFrame:
+    a = spy[["open", "close"]].mul(spy["factor"], axis=0)
+    return pd.DataFrame({"overnight": a["open"] / a["close"].shift(), "intraday": a["close"] / a["open"]})
+
+
+def load(path: Path) -> dict | None:
+    if not path.exists():
+        return None
+    s = json.loads(path.read_text())
+    s["books"] = {b["name"]: Sleeve.from_dict(b) for b in s["books"]}
+    return s
+
+
+def due_now(state: dict, last, entry: str) -> set[str]:
+    """Weekly sleeves decide once a week from Tuesday's close on, and at the very first run. The daily sleeve never acts on an old close."""
+    out = set()
+    for name, spec in SLEEVES.items():
+        if state["decided"].get(name) == str(last):
+            continue
+        if spec["daily"]:
+            if entry == str(next_session(last)):
+                out.add(name)
+        elif name not in state["decided"] or (week_of(state["decided"][name]) != week_of(last) and last >= decision_session(last)):
+            out.add(name)
+    return out
+
+
+def run(now: datetime, folder: Path = STATE, write: bool = True) -> dict:
+    universe = pd.read_csv(ROOT / "universe.csv", keep_default_na=False)
+    names = dict(zip(universe["symbol"], universe["name"]))
+    last, entry = last_complete_session(now), str(next_open(now))
+    state = load(folder / "state.json") or {"started": str(last), "last_session": str(last), "spy": CAPITAL, "decided": {}, "books": new_books()}
+    books = state["books"]
+    wanted = sorted(set(liquid(folder, last, universe)) | set().union(*(b.held() for b in books.values())))
+    start = min(pd.Timestamp(last), pd.Timestamp(state["last_session"])) - timedelta(days=HISTORY_DAYS)
+    panel, spy, failed = load_panel(wanted, str(start.date()), str(last), 8)
+    check_data(panel, spy, failed, len(wanted), last)
+
+    trades, equity, m = [], [], moves(spy)
+    for t in panel.sessions[panel.sessions > state["last_session"]]:
+        before, spy_before = sum(b.equity for b in books.values()), state["spy"]
+        for b in books.values():
+            trades += b.session(str(t.date()), lambda k: panel.bar(k, t), dict(m.loc[t]))
+        state["spy"] *= m.loc[t].prod()
+        state["last_session"] = str(t.date())
+        total = sum(b.equity for b in books.values())
+        equity.append({"date": str(t.date()), "trader": round(total, 2), "spy": round(state["spy"], 2), "trader_day_pct": round(100 * (total / before - 1), 3), "spy_day_pct": round(100 * (state["spy"] / spy_before - 1), 3)} | {k: round(b.equity, 2) for k, b in books.items()})
+
+    due, scores, rows = due_now(state, last, entry), None, []
+    if "long" in due:
+        try:
+            scores = company.score(Market(panel, spy, MIN_PRICE), last, company.download(last), panel.values["split"])
+        except ConnectionError as e:
+            print(e)
+        if scores is None or scores.empty:
+            print("no fresh company information: the long sleeve waits for the next run")
+            due.discard("long")
+    if due:
+        rows = decide(books, picture(panel), scores, entry, due, now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"))
+        state["decided"] |= {k: str(last) for k in due}
+    rows = [r | {"name": names.get(r["symbol"], "")} for r in rows]
+    if write:
+        folder.mkdir(parents=True, exist_ok=True)
+        append_csv(folder / "trades.csv", trades)
+        append_csv(folder / "equity.csv", equity)
+        append_csv(folder / "decisions.csv", rows)
+        (folder / "state.json").write_text(json.dumps(state | {"books": [b.to_dict() for b in books.values()]}, separators=(",", ":")))
+        (folder / "REPORT.md").write_text(render(state, folder))
+    return {"state": state, "orders": rows, "trades": trades, "equity": equity, "due": due}
+
+
+# ---------------------------------------------------------------------- report
+WHY = {"stop": "סטופ", "target": "יעד רווח", "time": "נגמר הזמן", "rank": "הציון ירד", "delisted": "הפסיקה להיסחר"}
+
+
+def pct(x: float, digits: int = 2) -> str:
+    return f"\u200e{x:+.{digits}f}%"
+
+
+def verdict(e: pd.DataFrame) -> tuple[float, float]:
+    """Yearly difference from SPY in percent and its t value, from weeks of five sessions."""
+    w = (np.log1p(e["trader_day_pct"] / 100) - np.log1p(e["spy_day_pct"] / 100)).groupby(np.arange(len(e)) // 5).sum()
+    return 5200 * w.mean(), w.mean() / w.std() * len(w) ** 0.5 if len(w) > 2 and w.std() > 0 else float("nan")
+
+
+def render(state: dict, folder: Path) -> str:
+    csv = lambda n: pd.read_csv(folder / n, keep_default_na=False) if (folder / n).exists() else pd.DataFrame()
+    e, tr, de, books = csv("equity.csv"), csv("trades.csv"), csv("decisions.csv"), state["books"]
+    names = dict(zip(de["symbol"], de["name"])) if len(de) else {}
+    total = sum(b.equity for b in books.values())
+    L = ["# הסוחר - נייר בלבד", "", f"עסקאות קצרות, בינוניות וארוכות בתיק אחד של {CAPITAL:,.0f}$, מול S&P 500. התחיל בסגירה של {state['started']}. הכללים ב-[`TRADER.md`](../../TRADER.md).", "",
+         "| | שווי | מההתחלה |", "|---|---|---|", f"| **הבוט** | {total:,.0f}$ | {pct(100 * (total / CAPITAL - 1))} |", f"| S&P 500 | {state['spy']:,.0f}$ | {pct(100 * (state['spy'] / CAPITAL - 1))} |", f"| **הפרש** | | {pct(100 * (total - state['spy']) / CAPITAL)} |", ""]
+    if len(e):
+        g, t = verdict(e)
+        L += [f"ימי מסחר: {len(e)}. הבוט ניצח ב-{int((e['trader_day_pct'] > e['spy_day_pct']).sum())} מהם. " + (f"קצב מול S&P: {pct(g, 1)} לשנה, t={t:.1f}." if len(e) >= 60 else "מוקדם מדי למסקנה."), "", "## יום אחרי יום", "", "| יום | הבוט | S&P 500 | הפרש ביום | הפרש מצטבר |", "|---|---|---|---|---|"]
+        L += [f"| {r.date} | {pct(r.trader_day_pct)} | {pct(r.spy_day_pct)} | {pct(r.trader_day_pct - r.spy_day_pct)} | {pct(100 * (r.trader - r.spy) / CAPITAL)} |" for r in e.tail(30).iloc[::-1].itertuples()] + [""]
+    L += ["## לפי סוג עסקה", "", "| סוג | תשואה | מול S&P | עסקאות שנסגרו | הצליחו | ממוצע לעסקה |", "|---|---|---|---|---|---|"]
+    for k, b in books.items():
+        base = CAPITAL * SLEEVES[k]["share"]
+        r = tr[tr["book"] == k]["return_pct"].astype(float) if len(tr) else pd.Series(dtype=float)
+        L.append(f"| {SLEEVES[k]['label']} | {pct(100 * (b.equity / base - 1))} | {pct(100 * (b.equity / base - state['spy'] / CAPITAL))} | {len(r)} | " + (f"{100 * (r > 0).mean():.0f}% | {pct(r.mean())} |" if len(r) else "- | - |"))
+    held = [(k, p) for k, b in books.items() for p in b.positions]
+    if held:
+        L += ["", "## מוחזקות עכשיו", "", "| מניה | סוג | קנייה | מחיר קנייה | עכשיו | תוצאה | סטופ | יעד | ימים, מתוך |", "|---|---|---|---|---|---|---|---|---|"]
+        L += [f"| {p.symbol} {names.get(p.symbol, '')} | {SLEEVES[k]['label']} | {p.entry_session} | {p.entry_price:,.2f} | {p.last_close:,.2f} | {pct(100 * (p.last_close / p.entry_price - 1), 1)} | {p.stop:,.2f} | {f'{p.target:,.2f}' if p.target else '-'} | {p.sessions_held}, {books[k].rules.max_sessions} |" + (" נמכרת בפתיחה הבאה" if p.exit_reason else "") for k, p in held]
+    orders = [(k, o) for k, b in books.items() for o in b.orders]
+    if orders:
+        L += ["", f"## קניות לפתיחה של {min(o.session for _, o in orders)}", "", "| מניה | סוג | מחיר אחרון | סטופ משוער | יעד משוער |", "|---|---|---|---|---|"]
+        for k, o in orders:
+            r = books[k].rules
+            L.append(f"| {o.symbol} {names.get(o.symbol, '')} | {SLEEVES[k]['label']} | {o.ref_price:,.2f} | {o.ref_price - r.stop_atr * o.atr:,.2f} | {f'{o.ref_price + r.target_atr * o.atr:,.2f}' if r.target_atr else '-'} |")
+    if len(tr):
+        L += ["", "## עסקאות אחרונות שנסגרו", "", "| מניה | סוג | קנייה | מכירה | סיבה | תוצאה אחרי עלויות |", "|---|---|---|---|---|---|"]
+        L += [f"| {r.symbol} | {SLEEVES[r.book]['label']} | {r.entry} | {r.exit} | {WHY[r.reason]} | {pct(float(r.return_pct), 1)} |" for r in tr.tail(25).iloc[::-1].itertuples()]
+    return "\n".join(L + [""])
+
+
+def main(argv=None, now: datetime | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("command", choices=("run", "look", "report"))
+    a, now = ap.parse_args(argv), now or datetime.now(timezone.utc)
+    if a.command == "report":
+        (STATE / "REPORT.md").write_text(render(load(STATE / "state.json"), STATE))
+        return 0
+    r = run(now, write=a.command == "run")
+    print("decided:", sorted(r["due"]) or "nothing due", "| closed trades:", len(r["trades"]))
+    for x in r["equity"][-3:]:
+        print(f"{x['date']}: trader {x['trader_day_pct']:+.2f}%, SPY {x['spy_day_pct']:+.2f}% | since the start {x['trader'] / CAPITAL * 100 - 100:+.2f}% against {x['spy'] / CAPITAL * 100 - 100:+.2f}%")
+    for x in r["orders"]:
+        print(f"buy at the open of {x['entry']}: {x['sleeve']:6} {x['symbol']:6} {x['name'][:40]:40} last {x['price']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
