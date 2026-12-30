@@ -41,6 +41,10 @@ SLEEVES = {
     "long": {"label": "ארוכות", "share": 0.5, "pick": "L1", "top": 1000, "daily": False, "rules": Rules(7, 5, 0, 5, 252, COMMISSION)},
 }
 
+FUNDS = {"SPY": "S&P 500", "QQQ": 'נאסד"ק 100', "IWM": "חברות קטנות", "SMH": "שבבים", "XLK": "טכנולוגיה", "XLF": "פיננסים", "XLE": "אנרגיה", "XLV": "בריאות",
+         "XLI": "תעשייה", "XLY": "צריכה מחזורית", "XLP": "צריכה בסיסית", "XLU": "תשתיות", "XLB": "חומרים", "XLRE": 'נדל"ן', "XLC": "תקשורת"}
+# index and sector funds compete with the stocks for the short and medium slots (protocol 21); the long score needs a company
+
 
 @dataclass
 class Sleeve(Book):
@@ -118,14 +122,15 @@ def choose(name: str, x: pd.DataFrame, company: pd.Series | None) -> pd.Series:
 def decide(books: dict[str, Sleeve], x: pd.DataFrame, company: pd.Series | None, entry: str, due: set[str], stamp: str = "", choice=choose, picks: dict | None = None) -> list[dict]:
     """After a close, for the sleeves in `due`: schedule exits, raise stops, write orders for the open of `entry`."""
     ok = x[x["traded"] & (x["price"] >= MIN_PRICE) & (x["bars"] >= BARS - 3) & (x["atr"] > 0)]
-    ok = ok.sort_values("money", ascending=False)
+    fund = ok.index.isin(list(FUNDS))
+    funds, ok = ok[fund], ok[~fund].sort_values("money", ascending=False)
     atr, cost = x["atr"].where(x["traded"]), cost_per_side(x["money"], TIERS)
     taken, rows = set().union(*(b.held() for b in books.values())), []
     for name, b in books.items():
         spec = SLEEVES[name]
         if name not in due:
             continue
-        s = choice((picks or {}).get(name, spec["pick"]), ok.head(spec["top"]), company)
+        s = choice((picks or {}).get(name, spec["pick"]), pd.concat([ok.head(spec["top"]), funds]), company)
         keep = set(s.index[:KEEP]) if name == "long" and len(s) >= KEEP else None
         b.maintain(lambda k: float(atr.get(k, np.nan)) if atr.get(k, np.nan) > 0 else None, keep)
         for k in [k for k in s.index[:POOL] if k not in taken][: max(0, b.free_slots())]:
@@ -198,11 +203,11 @@ def due_now(state: dict, last, entry: str) -> set[str]:
 
 def run(now: datetime, folder: Path = STATE, write: bool = True) -> dict:
     universe = pd.read_csv(ROOT / "universe.csv", keep_default_na=False)
-    names = dict(zip(universe["symbol"], universe["name"]))
+    names = dict(zip(universe["symbol"], universe["name"])) | FUNDS
     last, entry = last_complete_session(now), str(next_open(now))
     state = load(folder / "state.json") or {"started": str(last), "last_session": str(last), "spy": CAPITAL, "decided": {}, "books": new_books()}
     books = state["books"]
-    wanted = sorted(set(liquid(folder, last, universe)) | set().union(*(b.held() for b in books.values())))
+    wanted = sorted(set(liquid(folder, last, universe)) | set(FUNDS) | set().union(*(b.held() for b in books.values())))
     start = min(pd.Timestamp(last), pd.Timestamp(state["last_session"])) - timedelta(days=HISTORY_DAYS)
     panel, spy, failed = load_panel(wanted, str(start.date()), str(last), 8)
     check_data(panel, spy, failed, len(wanted), last)
