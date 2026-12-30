@@ -266,6 +266,23 @@ def render(ideas, marks, spy, book) -> str:
     return "\n".join(L)
 
 
+ROLE_NAMES = {"accountant": "רואה החשבון", "valuer": "מעריך השווי", "industry": "מומחה הענף", "skeptic": "הספקן", "expectations": "אנליסט הציפיות"}
+
+
+def ballots(state: Path) -> str:
+    """The votes of the committee (bot/committee.py), newest first."""
+    path = state / "votes.csv"
+    if not path.exists():
+        return ""
+    votes, L = pd.read_csv(path, dtype=str), ["", "## הצבעות הוועדה", ""]
+    for (when, symbol), v in sorted(votes.groupby(["decided_at", "symbol"]), reverse=True):
+        most = v["vote"].value_counts()
+        note = " (היה רוב לקנייה, אבל וטו או תוחלת נמוכה מדי עצרו אותה)" if most.get("buy", 0) >= 3 and v["decision"].iloc[0] != "buy" else ""
+        L += [f"### {symbol}, {when[:10]}: {NAMES[v['decision'].iloc[0]]}{note}", "", "| סוכן | הצבעה | סיכוי לנצח את SPY ב-3 שנים |", "|---|---|---|"]
+        L += [f"| {ROLE_NAMES[r.role]} | {NAMES[r.vote]}{' + וטו' if r.veto == 'True' else ''} | {float(r.beats_spy):.0%} |" for r in v.itertuples()] + [""]
+    return "\n".join(L)
+
+
 def main(argv=None, state: Path = STATE, now: datetime | None = None) -> int:
     p = argparse.ArgumentParser()
     p.add_argument("command", choices=("report", "facts", "buy", "watch", "reject", "sell"))
@@ -304,7 +321,7 @@ def main(argv=None, state: Path = STATE, now: datetime | None = None) -> int:
         append_csv(state / "ideas.csv", [r])
         ideas.append({k: str(v) for k, v in r.items()})
         print("written:", a.command, symbol, "for the open of", r["session"])
-    (state / "REPORT.md").write_text(render(ideas, marks, spy, book))
+    (state / "REPORT.md").write_text(render(ideas, marks, spy, book) + ballots(state))
     print("book", book["days"][-1] if book["days"] else "starts at the next open", "| open:", ", ".join(f"{x['symbol']} {x['ratio'] - 1:+.1%}" for x in book["open"].values()) or "none", "| stale:", book["stale"])
     return 0
 

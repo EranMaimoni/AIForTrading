@@ -14,6 +14,22 @@
 
 ## ניתוחים
 
+### NVDA - מעקב, 2026-12-30
+
+- **מה השוק חושב ומה אנחנו חושבים:** ועדה: majority. רואה החשבון: המזומן אמיתי: 48.3 מיליארד דולר מפעילות ברבעון אחד, והרווח בדוח שהוגש זהה לרווח שפורסם בנובמבר. מעריך השווי: ייתכן שזה שיא מחזורי: שולי הרווח הגולמי צפויים לרדת מ-75% ל-71%-72%, והתחייבויות הרכש של 390 מיליארד דולר יכבידו אם הביקוש ייחלש. מומחה הענף: הלקוחות הגדולים בונים שבבים משלהם: ברודקום מכרה 22.3 מיליארד דולר ברבעון, ושלושה לקוחות היו 54% מההכנסות ברבעון אפריל. הספקן: ההכנסות עלו 103%, התחזית לרבעון הבא 130 מיליארד דולר, והמניה נסחרת בערך בפי 9 מהרווח הצפוי. לא נמצא קיצוץ בפועל בהשקעות הלקוחות. אנליסט הציפיות: הקונצנזוס אופטימי מדי: צפי לצמיחת הכנסות של 72%, אבל לפי בלומברג השקעות הלקוחות יגדלו רק בכ-40%. חיתוך תחזיות יפיל גם מניה זולה.
+- **התזה:** רואה החשבון: הדוח הרבעוני הוגש באיחור ודווחו חולשות מהותיות בבקרה הפנימית, אך לא דווח תיקון של המספרים. בתשעה חודשים רק 0.67 מהרווח הפך למזומן. התחייבויות לספקים 390 מיליארד דולר, ערבויות עד 118 מיליארד. ממתינים לדוח השנתי המבוקר. מעריך השווי: המניה נסחרת בערך פי 9 מהרווח החזוי לשנה הבאה ופי 14 מרווח השנה. לפי החישוב שלי השווי הוא 73 דולר בתרחיש זהיר, 156 באמצעי ו-298 בטוב, מול מחיר 140. האמצעי כבר כולל ירידה במכירות. מומחה הענף: היתרון חזק: הכנסות מרכזי הנתונים 107.6 מיליארד דולר ברבעון, לעומת 8.5 מיליארד אצל AMD. התוכנה והמערכות השלמות מקשות לעבור למתחרים. היתרון כנראה יחזיק שלוש שנים, אבל ייחלש בהדרגה. הספקן: אם ההשקעות בבינה מלאכותית יגיעו לשיא ב-2027, הרווח יצנח. התחייבויות הרכש זינקו ל-390 מיליארד דולר, הערבויות 118 מיליארד, ויתרת הלקוחות הוכפלה ל-81 מיליארד. יש גם חולשות בבקרה וחקירות. המחיר הזול כבר מגלם חלק מהסיכון. אנליסט הציפיות: המניה ירדה 41% מהשיא, אבל תחזיות הרווח עלו 5% ב-12 שבועות. מכפיל 9 כבר מניח האטה חדה, מול צפי לצמיחה של כ-70%. גם תוצאה פחות טובה מהתחזית עשויה להספיק.
+- **דגלים אדומים:** איחור: נכון. נמסרה הודעת איחור ב-4 בדצמבר והדוח הוגש ב-9 בדצמבר; הנתונים בגיליון ישנים. לקוחות חייבים: נכון. 81.0 מיליארד דולר מול 38.5 בינואר, ימי גבייה 64 מול 60, בין השאר בגלל אשראי ארוך ללקוחות גדולים.
+- **מה ישבור את זה:** רואה החשבון: לחיוב: דוח שנתי בזמן, בקרה תקינה וימי גבייה יורדים. לשלילה: תיקון דוחות או החלפת רואה חשבון. מעריך השווי: קיצוץ בהשקעות של ענקיות הענן, שולי רווח גולמי מתחת ל-70%, מחיקות מלאי גדולות או תיקון דוחות עבר. מומחה הענף: ירידת רווח גולמי מתחת ל-68%, או לקוח ענק שמעביר את רוב האימון לשבבים אחרים. הספקן: לקנייה: תקציבי ענק יציבים ל-2027 ו-2028 וסיום החקירה בלי תיקון דוחות. לדחייה: קיצוץ תקציבים או מחיקות מלאי גדולות. אנליסט הציפיות: חיתוך תקציבי 2027 אצל לקוחות הענק, תחזית רבעונית מתחת לצפי, או תיקון דוחות כספיים בעקבות החקירה.
+
+| תרחיש ל-36 חודשים | מחיר מול היום | סיכוי |
+|---|---|---|
+| רע | ‎-50.0% | 30% |
+| בסיס | ‎+40.0% | 43% |
+| טוב | ‎+120.0% | 27% |
+
+- **תוחלת:** ‎+10.4% לשנה. רווח מול הפסד: 3.3. שווי הוגן במודל: 2.34 מהמחיר.
+- **מקורות:** [sec.gov](https://www.sec.gov/Archives/edgar/data/0001045810/000104581026000101/nvda-20261025.htm), [sec.gov](https://www.sec.gov/Archives/edgar/data/0001045810/000104581026000088/q3fy27cfocommentary.htm), [sec.gov](https://www.sec.gov/Archives/edgar/data/0001045810/000104581026000100/nvda-20261207.htm), [cnbc.com](https://www.cnbc.com/2026/12/09/nvidia-files-delayed-10-q-after-jensen-huang-return.html), [cfodive.com](https://www.cfodive.com/news/nvidia-discloses-material-weaknesses-delays-10-q-Jensen-Huang/876614/), [sec.gov](https://www.sec.gov/Archives/edgar/data/0001045810/000104581026000088/q3fy27pr.htm), [tikr.com](https://www.tikr.com/blog/nvidia-guides-75-growth-gil-luria-maybe-we-grow-25-to-50-heres-what-10x-earnings-prices-in), [marketanalysis.com](https://marketanalysis.com/nvidia-q3-fiscal-2027-earnings-margin-guide-huang/), [sec.gov](https://www.sec.gov/Archives/edgar/data/0001045810/000104581026000090/nov23pressrelease.htm), [investor.nvidia.com](https://investor.nvidia.com/news/press-release-details/2026/NVIDIA-Announces-Financial-Results-for-Third-Quarter-Fiscal-2027/), [sec.gov](https://www.sec.gov/Archives/edgar/data/0001045810/000104581026000052/nvda-20260426.htm), [tomshardware.com](https://www.tomshardware.com/tech-industry/semiconductors/custom-ai-asics-examined-from-broadcom-to-mtia), [cnbc.com](https://www.cnbc.com/2026/12/04/nvidia-says-quarterly-earnings-filing-will-be-delayed.html), [stockanalysis.com](https://stockanalysis.com/news/nvidia-delays-10-q-material-weaknesses/), [abc.net.au](https://abc.net.au/news/2026-12-28/singapore-charges-megaspeed-cloud-firm-nvidia-chip-smuggling/107540558), [nvidianews.nvidia.com](https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-third-quarter-fiscal-2027), [finance.yahoo.com](https://finance.yahoo.com/technology/article/nvidia-lists-losing-jensen-huang-investigations-as-new-risk-factors-in-delayed-10-q-filing-224819578.html), [fool.com](https://www.fool.com/investing/2026/12/27/here-s-how-much-nvidia-stock-you-need-today-to-have-usd100-000-by-year-end-2027-according-to-wall-street/)
+
 ### BKNG - מעקב, 2026-12-30
 
 - **מה השוק חושב ומה אנחנו חושבים:** השוק חושש שסוכני AI יעקפו את אתרי ההזמנות. אנחנו חושבים שזה איטי יותר: ההנהלה מדווחת שהתנועה מהם עדיין קטנה מאוד. אבל אין הוכחה שהחשש שגוי.
@@ -60,3 +76,15 @@
 
 - **תוחלת:** ‎+8.4% לשנה. רווח מול הפסד: 2.4. שווי הוגן במודל: 2.34 מהמחיר.
 - **מקורות:** [nvidianews.nvidia.com](https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-third-quarter-fiscal-2027), [cnbc.com](https://www.cnbc.com/2026/12/09/nvidia-files-delayed-10-q-after-jensen-huang-return.html), [fortune.com](https://fortune.com/2026/12/09/doj-nvidia-indictments-intelligence-investigation-10-q-deadline/)
+
+## הצבעות הוועדה
+
+### NVDA, 2026-12-30: מעקב (היה רוב לקנייה, אבל וטו או תוחלת נמוכה מדי עצרו אותה)
+
+| סוכן | הצבעה | סיכוי לנצח את SPY ב-3 שנים |
+|---|---|---|
+| רואה החשבון | מעקב | 44% |
+| מעריך השווי | קנייה | 54% |
+| מומחה הענף | קנייה | 53% |
+| הספקן | מעקב | 50% |
+| אנליסט הציפיות | קנייה | 54% |

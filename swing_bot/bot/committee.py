@@ -21,7 +21,7 @@ from . import analyst
 from .prices import fetch
 from .run import append_csv, last_complete_session, next_open
 
-ROLES = {"accountant": "רואה החשבון", "valuer": "מעריך השווי", "industry": "מומחה הענף", "skeptic": "הספקן", "expectations": "אנליסט הציפיות"}
+ROLES = analyst.ROLE_NAMES
 SEES = {"accountant": ("business", "cash", "red"), "valuer": ("business", "cash", "price"), "industry": ("business",), "skeptic": ("business", "cash", "price", "chart", "red"), "expectations": ("price", "chart")}
 VOTES, NEEDED, MONTHS = ("buy", "watch", "reject"), 3, 36
 CASES = ("bear", "base", "bull")
@@ -127,7 +127,7 @@ def main(argv=None, state: Path = analyst.STATE, now: datetime | None = None) ->
     if failed:
         return 1
     append_csv(state / "votes.csv", [{"decided_at": now.isoformat(timespec="seconds"), "session": str(next_open(now)), "symbol": symbol, "role": v["role"], "vote": v["vote"], "beats_spy": v["beats_spy"], **{k: f"{v[k][0]}:{v[k][1]}" for k in CASES}, "veto": bool(v.get("veto")), "decision": action} for v in votes])
-    return 0
+    return analyst.main(["report"], state, now)
 
 
 if __name__ == "__main__":

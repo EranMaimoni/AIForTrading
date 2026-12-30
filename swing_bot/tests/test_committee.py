@@ -52,3 +52,9 @@ def test_the_sheets_never_enter_the_repository():
     from datetime import datetime, timezone
     with pytest.raises(SystemExit, match="outside"):
         c.brief("AAA", datetime.now(timezone.utc), c.analyst.STATE / "x")
+
+
+def test_the_report_says_when_a_majority_was_stopped(tmp_path):
+    c.append_csv(tmp_path / "votes.csv", [{"decided_at": "2026-12-30T12:00:00", "session": "2026-12-30", "symbol": "AAA", "role": r, "vote": v, "beats_spy": .5, "veto": False, "decision": "watch"} for r, v in zip(c.ROLES, ("watch", "buy", "buy", "buy", "watch"))])
+    t = c.analyst.ballots(tmp_path)
+    assert "עצרו אותה" in t and t.count("| קנייה |") == 3 and c.analyst.ballots(tmp_path / "none") == ""
