@@ -356,7 +356,7 @@ def render(state: dict, folder: Path) -> str:
     e, tr, de, books = csv("equity.csv"), csv("trades.csv"), csv("decisions.csv"), state["books"]
     names = dict(zip(de["symbol"], de["name"])) if len(de) else {}
     total = sum(b.equity for b in books.values())
-    L = ["# הסוחר - נייר בלבד", "", f"עסקאות קצרות, בינוניות וארוכות בתיק אחד של {CAPITAL:,.0f}$, מול S&P 500. התחיל בסגירה של {state['started']}. הכללים ב-[`TRADER.md`](../../TRADER.md).", "",
+    L = ["# הסוחר - נייר בלבד", "", f"עסקאות קצרות, בינוניות וארוכות בתיק אחד של {CAPITAL:,.0f}$, מול S&P 500. התחיל בפתיחה של {state.get('first', state['started'])}. הכללים ב-[`TRADER.md`](../../TRADER.md).", "",
          "| | שווי | מההתחלה |", "|---|---|---|", f"| **הבוט** | {total:,.0f}$ | {pct(100 * (total / CAPITAL - 1))} |", f"| S&P 500 | {state['spy']:,.0f}$ | {pct(100 * (state['spy'] / CAPITAL - 1))} |", f"| **הפרש** | | {pct(100 * (total - state['spy']) / CAPITAL)} |", ""]
     if len(e):
         g, t = verdict(e)
