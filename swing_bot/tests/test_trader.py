@@ -41,7 +41,7 @@ def test_a_position_does_not_earn_spy_and_a_dividend_is_not_an_order():
     b.session("2026-01-05", lambda s: bar(100, 101, 99, 100), FLAT)
     cash, shares = b.cash, b.positions[0].shares
     b.session("2026-01-06", lambda s: bar(99, 100, 98, 99, dividend=1.0), {"overnight": 1.1, "intraday": 1.0})
-    assert b.equity == pytest.approx(cash * 1.1 + shares * 100)
+    assert b.equity == pytest.approx(cash * 1.1 + shares * (99 + 1 - T.STOCK_TAX))
 
 
 def table(n=1200, seed=0):
@@ -176,3 +176,9 @@ def test_the_money_enters_spy_at_the_first_open_and_not_before():
     m = T.moves(pd.DataFrame({"open": [100, 110.0, 120], "close": [100, 121.0, 120], "factor": 1.0}, index=d))
     f = T.from_first_open(m.copy(), "2026-12-31")
     assert f.loc[d[1]].prod() == pytest.approx(1.1) and f.loc[d[2]].equals(m.loc[d[2]])
+
+
+def test_dividends_are_taxed_in_the_fund_and_in_the_stocks():
+    d = pd.to_datetime(["2026-12-30", "2026-12-31"])
+    m = T.moves(pd.DataFrame({"open": [100, 99.0], "close": [100, 99.0], "factor": [0.99, 1.0], "dividend": [0, 1.0]}, index=d))
+    assert m.loc[d[1]].prod() == pytest.approx(0.99 / 0.99 - 0.0015)

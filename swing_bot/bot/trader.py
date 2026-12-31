@@ -36,6 +36,10 @@ ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / "state" / "trader"
 LIQUID, LIST_DAYS, HISTORY_DAYS = 1500, 28, 460          # the list of the most traded stocks is made again every four weeks
 CAPITAL, COMMISSION, SPY_COST = 50_000.0, 2.5, 0.0002
+# Idle money sits in CSPX, the accumulating Irish fund of the S&P 500 (London, in dollars). Its dividends are taxed 15% inside
+# the fund. The prices are those of SPY, because they fit the New York open: SPY less this tax gave 13.29% a year since 2011
+# and CSPX itself 13.31%. Dividends of stocks and of American funds are taxed 25% at the source.
+FUND_TAX, STOCK_TAX = 0.15, 0.25
 TIERS = [(200e6, 0.0005), (50e6, 0.001), (20e6, 0.0015), (0, 0.0025)]
 MIN_PRICE, BARS, KEEP, POOL = 5.0, 253, 200, 50
 SLEEVES = {
@@ -64,6 +68,8 @@ class Sleeve(Book):
     def _corporate_actions(self, p, bar) -> None:
         before = self.cash
         super()._corporate_actions(p, bar)
+        tax = STOCK_TAX * p.shares * bar["dividend"]
+        self.cash, p.dividends = self.cash - tax, p.dividends - tax
         self._idle += self.cash - before              # a dividend is swept without a separate order
 
     def _opened(self) -> None:
@@ -208,7 +214,8 @@ def from_first_open(m: pd.DataFrame, first: str | None) -> pd.DataFrame:
 
 def moves(spy: pd.DataFrame) -> pd.DataFrame:
     a = spy[["open", "close"]].mul(spy["factor"], axis=0)
-    return pd.DataFrame({"overnight": a["open"] / a["close"].shift(), "intraday": a["close"] / a["open"]})
+    tax = FUND_TAX * spy["dividend"] / spy["close"].shift() if "dividend" in spy else 0.0
+    return pd.DataFrame({"overnight": a["open"] / a["close"].shift() - tax, "intraday": a["close"] / a["open"]})
 
 
 def load(path: Path) -> dict | None:
