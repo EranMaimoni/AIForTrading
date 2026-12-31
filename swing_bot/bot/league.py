@@ -251,8 +251,8 @@ def run(market: dict, folder: Path = STATE, write: bool = True) -> dict:
     """`market`: what trader.run has downloaded: last, entry, panel, spy, picture, parts, stamp, on_time."""
     last, panel = market["last"], market["panel"]
     folder.mkdir(parents=True, exist_ok=True)
-    s = load(folder / "state.json") or {"started": str(last), "last_session": str(last), "spy": CAPITAL, "daily": None, "weekly": None, "trades": {}, "memo": {}, "books": new_books()}
-    books, m, rows, closed = s["books"], T.moves(market["spy"]), [], []
+    s = load(folder / "state.json") or {"started": str(last), "first": market["entry"], "last_session": str(last), "spy": CAPITAL, "daily": None, "weekly": None, "trades": {}, "memo": {}, "books": new_books()}
+    books, m, rows, closed = s["books"], T.from_first_open(T.moves(market["spy"]), s.get("first")), [], []
     others = set().union(*(b.held() for b in books.values())) - set(panel.symbols) - set(N.FUNDS)      # stocks that are no longer among the most traded
     funds, _, failed = load_panel(list(N.FUNDS) + sorted(others), str((pd.Timestamp(last) - timedelta(days=1200)).date()), str(last), 8)
     if failed or set(N.FUNDS) - set(funds.symbols):

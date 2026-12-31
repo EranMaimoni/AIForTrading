@@ -111,7 +111,7 @@ def test_a_night_is_played_once_and_the_report_renders(tmp_path, monkeypatch):
     again = G.run(m, tmp_path)
     e = pd.read_csv(tmp_path / "equity.csv")
     assert list(e["date"]) == ["2026-12-30", "2026-12-31"] and len(e.columns) == 142
-    assert abs(again["spy"] - 51500) < 1 and again["weekly"] == "2026-12-29"
+    assert abs(again["spy"] - 50000 * 103 / 101) < 1 and again["weekly"] == "2026-12-29"
     text = (tmp_path / "REPORT.md").read_text()
     assert text.count("\n| ") > 70 and "האקראי הטוב ביותר" in text and "S&P 500" in G.today(again, tmp_path)
     json.loads((tmp_path / "state.json").read_text())

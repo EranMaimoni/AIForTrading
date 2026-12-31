@@ -199,6 +199,13 @@ def picture(panel) -> pd.DataFrame:
     return measure(panel["close"] * f, panel["high"] * f, panel["low"] * f, panel["dollar_volume"])
 
 
+def from_first_open(m: pd.DataFrame, first: str | None) -> pd.DataFrame:
+    """The money enters SPY at the open of the first session, so the night before it belongs to nobody."""
+    if first and pd.Timestamp(first) in m.index:
+        m.loc[pd.Timestamp(first), "overnight"] = 1.0
+    return m
+
+
 def moves(spy: pd.DataFrame) -> pd.DataFrame:
     a = spy[["open", "close"]].mul(spy["factor"], axis=0)
     return pd.DataFrame({"overnight": a["open"] / a["close"].shift(), "intraday": a["close"] / a["open"]})
@@ -238,7 +245,7 @@ def run(now: datetime, folder: Path = STATE, write: bool = True, need_informatio
     universe = pd.read_csv(ROOT / "universe.csv", keep_default_na=False)
     names = dict(zip(universe["symbol"], universe["name"])) | FUNDS
     last, entry = last_complete_session(now), str(next_open(now))
-    state = load(folder / "state.json") or {"started": str(last), "last_session": str(last), "spy": CAPITAL, "decided": {}, "books": new_books()}
+    state = load(folder / "state.json") or {"started": str(last), "first": str(next_open(now)), "last_session": str(last), "spy": CAPITAL, "decided": {}, "books": new_books()}
     books = state["books"]
     vetoes = pd.read_csv(folder / "vetoes.csv", keep_default_na=False) if (folder / "vetoes.csv").exists() else pd.DataFrame(columns=["symbol"])
     wanted = sorted(set(liquid(folder, last, universe)) | set(vetoes["symbol"]) | followed_by_news(now) | set(FUNDS) | set().union(*(b.held() for b in books.values())))
@@ -249,7 +256,7 @@ def run(now: datetime, folder: Path = STATE, write: bool = True, need_informatio
     if bills is not None and len(bills.dropna(subset=["close"])):
         state["bills"] = round(float(bills["close"].dropna().iloc[-1]), 2)      # for the Sharpe ratio
 
-    trades, equity, m = [], [], moves(spy)
+    trades, equity, m = [], [], from_first_open(moves(spy), state.get("first"))
     for t in panel.sessions[panel.sessions > state["last_session"]]:
         before, spy_before = sum(b.equity for b in books.values()), state["spy"]
         for b in books.values():
