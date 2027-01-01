@@ -73,7 +73,7 @@ class Whole(R.Lines):
         """Daily growth of every line on the same calendar; a day between two lists is in the index."""
         t = DAYS[(DAYS > self.dates[11, 1]) & (DAYS <= self.dates[-12, 252])]; ix = (R.SC / R.SC.shift()).reindex(t); out = {}
         for s in range(12):
-            x = pd.Series(np.concatenate([g[j] for j in range(s, len(g), 12)]), pd.DatetimeIndex(np.concatenate([self.dates[j, 1:253] for j in range(s, len(g), 12)]))); out[s] = x[~x.index.duplicated(keep="last")].reindex(t).fillna(ix)
+            x = pd.Series(np.concatenate([g[j] for j in range(s, len(g), 12)]), pd.DatetimeIndex(np.concatenate([self.dates[j, 1:253] for j in range(s, len(g), 12)]))); out[s] = x[~x.index.duplicated(keep="first")].reindex(t).fillna(ix)
         return pd.DataFrame(out)
 
 

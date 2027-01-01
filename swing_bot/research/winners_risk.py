@@ -146,9 +146,10 @@ def report(title, d, step, sizes=(1, 3)):
     return table
 
 
-def load(path, lo, hi, hold=252):
+def load(path, lo, hi, hold=252, unfinished=False):
+    """`unfinished`: also lists whose year is not over; after the last day nothing moves any more."""
     z = np.load(path, allow_pickle=True); days = pd.DatetimeIndex(z["days"]); at = pd.DatetimeIndex(z["at"])
-    keep = [j for j, a in enumerate(at) if lo <= str(a.date()) <= hi and days.get_loc(a) + hold + 1 < len(days)]
+    keep = [j for j, a in enumerate(at) if lo <= str(a.date()) <= hi and days.get_loc(a) + (20 if unfinished else hold + 1) < len(days)]
     dates = np.array([days[days.get_loc(at[j]):][:254].values if days.get_loc(at[j]) + 254 <= len(days) else np.pad(days[days.get_loc(at[j]):].values, (0, 254 - len(days) + days.get_loc(at[j])), "edge") for j in keep])
     gain, c, o = z["gain"][keep], z["c"][keep].astype(float), z["o"][keep].astype(float)
     bad = np.nanmax(np.diff(np.log(c[:, :253]), axis=1), axis=1) > np.log(2.5)                 # a broken price and not a rise: such a stock goes to the end
