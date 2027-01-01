@@ -112,8 +112,8 @@ def confirmed(way: str, ranked: list, x: pd.DataFrame, good: set) -> list:
     return list(z.index[ok])
 
 
-def decide(books: dict[str, T.Sleeve], x: pd.DataFrame, parts: pd.DataFrame | None, entry: str, daily: bool, weekly: bool, seed: int = 0, stamp: str = "", more: dict | None = None, memo: dict | None = None) -> None:
-    """Price bots with short trades decide every day, all the others once a week. `more`: what the ideas need (`gather`)."""
+def decide(books: dict[str, T.Sleeve], x: pd.DataFrame, parts: pd.DataFrame | None, entry: str, daily: bool, weekly: bool, seed: int = 0, stamp: str = "", more: dict | None = None, memo: dict | None = None, log: dict | None = None) -> None:
+    """`log`: gets the ranking of every bot, for the journal. Price bots with short trades decide every day, all the others once a week. `more`: what the ideas need (`gather`)."""
     ok = x[x["traded"] & (x["price"] >= T.MIN_PRICE) & (x["bars"] >= T.BARS - 3) & (x["atr"] > 0)]
     fund = ok.index.isin(list(T.FUNDS))
     funds, stocks = ok[fund], ok[~fund].sort_values("money", ascending=False).head(1000)
@@ -128,7 +128,7 @@ def decide(books: dict[str, T.Sleeve], x: pd.DataFrame, parts: pd.DataFrame | No
         way, _, term = k.partition("-")
         if way in IDEAS:
             if more is not None:
-                decide_idea(b, way, x, stocks, more, date.fromisoformat(entry), daily, weekly, stamp, memo)
+                decide_idea(b, way, x, stocks, more, date.fromisoformat(entry), daily, weekly, stamp, memo, log)
             continue
         quick = way in ("random", "informed") and int(term) % 3 == 0 or term == "short" and way in WAYS and not WAYS[way][2] or way == "funds_dip"
         if not (weekly or quick and daily):
@@ -157,12 +157,15 @@ def decide(books: dict[str, T.Sleeve], x: pd.DataFrame, parts: pd.DataFrame | No
                 continue
             s = confirmed(way, s, stocks, good)
         b.maintain(lambda q: atr.get(q) if atr.get(q, 0) > 0 else None, keep)
+        if log is not None:
+            log[k] = list(s)
+            log["all:" + way] = known.get(way, log[k])              # before the checks: this rank decides who leaves
         held = b.held()
         for q in [q for q in s[:T.POOL] if q not in held][: max(0, b.free_slots())]:
             b.orders.append(Order(q, entry, float(atr[q]), float(cost[q]), float(price[q]), stamp))
 
 
-def decide_idea(b: T.Sleeve, name: str, x: pd.DataFrame, stocks: pd.DataFrame, more: dict, entry: date, daily: bool, weekly: bool, stamp: str, memo: dict) -> None:
+def decide_idea(b: T.Sleeve, name: str, x: pd.DataFrame, stocks: pd.DataFrame, more: dict, entry: date, daily: bool, weekly: bool, stamp: str, memo: dict, log: dict | None = None) -> None:
     """One bot of protocol 25. `more`: closes and funds always; stocks and young in the weekly round; season and statements when they came."""
     table, keep = x, None
     atr = lambda q: float(table["atr"].get(q, 0)) if table["atr"].get(q, 0) > 0 and table["traded"].get(q) else None
@@ -203,6 +206,9 @@ def decide_idea(b: T.Sleeve, name: str, x: pd.DataFrame, stocks: pd.DataFrame, m
         keep = set(want[: b.rules.slots]) if name == "season" else set(order_[: N.KEEP[name]]) if name in N.KEEP and order_ else None
         b.maintain(atr, keep)
         want = want[: T.POOL]
+    if log is not None:
+        log[b.name] = list(want)
+        log["all:" + name] = list(want) if name in N.PLANS else order_
     held, cost = b.held(), cost_per_side(table["money"], T.TIERS)
     for q in [q for q in want if q not in held and atr(q)][: max(0, b.free_slots())]:
         b.orders.append(Order(q, str(entry), atr(q), float(cost[q]), float(table["price"][q]), stamp))
@@ -252,6 +258,7 @@ def run(market: dict, folder: Path = STATE, write: bool = True) -> dict:
     last, panel = market["last"], market["panel"]
     folder.mkdir(parents=True, exist_ok=True)
     s = load(folder / "state.json") or {"started": str(last), "first": market["entry"], "last_session": str(last), "spy": CAPITAL, "daily": None, "weekly": None, "trades": {}, "memo": {}, "books": new_books()}
+    log, every, leaving, more = {}, [], {(k, p.symbol) for k, b in s["books"].items() for p in b.positions if p.exit_reason}, None
     books, m, rows, closed = s["books"], T.from_first_open(T.moves(market["spy"]), s.get("first")), [], []
     others = set().union(*(b.held() for b in books.values())) - set(panel.symbols) - set(N.FUNDS)      # stocks that are no longer among the most traded
     funds, _, failed = load_panel(list(N.FUNDS) + sorted(others), str((pd.Timestamp(last) - timedelta(days=1200)).date()), str(last), 8)
@@ -264,6 +271,8 @@ def run(market: dict, folder: Path = STATE, write: bool = True) -> dict:
             for c in b.session(str(t.date()), lambda q: bar(q, t), dict(m.loc[t])):
                 n = s["trades"].setdefault(k, [0, 0, 0.0])
                 n[0], n[1], n[2] = n[0] + 1, n[1] + (c["return_pct"] > 0), round(n[2] + c["return_pct"], 3)
+                if not k.startswith("informed-"):
+                    every.append(c)
                 if not k.startswith(("random-", "informed-")):
                     closed.append(c)
         s["spy"] *= m.loc[t].prod()
@@ -276,8 +285,9 @@ def run(market: dict, folder: Path = STATE, write: bool = True) -> dict:
     if daily or weekly:
         vix = fetch(N.VIX, str(last - timedelta(days=30)), str(last))
         more = gather(market, funds, None if vix is None else vix["close"], weekly, folder, write, s["memo"])
-        decide(books, market["picture"], market["parts"], market["entry"], daily, weekly, int(str(last).replace("-", "")), market["stamp"], more, s["memo"])
+        decide(books, market["picture"], market["parts"], market["entry"], daily, weekly, int(str(last).replace("-", "")), market["stamp"], more, s["memo"], log)
         s["daily"], s["weekly"] = str(last) if daily else s["daily"], str(last) if weekly else s["weekly"]
+    market["league"] = {"state": s, "log": log, "trades": every, "leaving": leaving, "more": more, "funds": funds}
     if write:
         T.append_csv(folder / "equity.csv", rows)
         T.append_csv(folder / "trades.csv", closed)

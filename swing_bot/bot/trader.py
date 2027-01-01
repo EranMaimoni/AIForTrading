@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -71,6 +72,10 @@ class Sleeve(Book):
         tax = STOCK_TAX * p.shares * bar["dividend"]
         self.cash, p.dividends = self.cash - tax, p.dividends - tax
         self._idle += self.cash - before              # a dividend is swept without a separate order
+
+    def _close(self, p, session, price, reason, closed) -> None:
+        super()._close(p, session, price, reason, closed)
+        closed[-1] |= {"stop": round(p.stop, 4), "target": round(p.target, 4), "high_close": round(p.high_close, 4)}      # for the journal
 
     def _opened(self) -> None:
         moved = abs(self.cash - self._idle)
@@ -140,8 +145,8 @@ def choose(name: str, x: pd.DataFrame, company: pd.Series | None) -> pd.Series:
     return s.dropna().sort_values(ascending=False, kind="stable")
 
 
-def decide(books: dict[str, Sleeve], x: pd.DataFrame, company: pd.Series | None, entry: str, due: set[str], stamp: str = "", choice=choose, picks: dict | None = None) -> list[dict]:
-    """After a close, for the sleeves in `due`: schedule exits, raise stops, write orders for the open of `entry`."""
+def decide(books: dict[str, Sleeve], x: pd.DataFrame, company: pd.Series | None, entry: str, due: set[str], stamp: str = "", choice=choose, picks: dict | None = None, log: dict | None = None) -> list[dict]:
+    """After a close, for the sleeves in `due`: schedule exits, raise stops, write orders for the open of `entry`. `log`: gets the ranking of every sleeve."""
     ok = x[x["traded"] & (x["price"] >= MIN_PRICE) & (x["bars"] >= BARS - 3) & (x["atr"] > 0)]
     fund = ok.index.isin(list(FUNDS))
     funds, ok = ok[fund], ok[~fund].sort_values("money", ascending=False)
@@ -152,6 +157,8 @@ def decide(books: dict[str, Sleeve], x: pd.DataFrame, company: pd.Series | None,
         if name not in due:
             continue
         s = choice((picks or {}).get(name, spec["pick"]), pd.concat([ok.head(spec["top"]), funds]), company)
+        if log is not None:
+            log[name] = list(s.index)
         keep = set(s.index[:KEEP]) if name == "long" and len(s) >= KEEP else None
         b.maintain(lambda k: float(atr.get(k, np.nan)) if atr.get(k, np.nan) > 0 else None, keep)
         free, best = max(0, b.free_slots()), [k for k in s.index[:POOL] if k not in taken]
@@ -273,7 +280,8 @@ def run(now: datetime, folder: Path = STATE, write: bool = True, need_informatio
         total = sum(b.equity for b in books.values())
         equity.append({"date": str(t.date()), "trader": round(total, 2), "spy": round(state["spy"], 2), "trader_day_pct": round(100 * (total / before - 1), 3), "spy_day_pct": round(100 * (state["spy"] / spy_before - 1), 3)} | {k: round(b.equity, 2) for k, b in books.items()})
 
-    due, parts, rows = due_now(state, last, entry), None, []
+    due, parts, rows, log = due_now(state, last, entry), None, [], {}
+    leaving = {(k, p.symbol) for k, b in books.items() for p in b.positions if p.exit_reason}
     if due & {"medium", "long"} or need_information:
         try:
             parts = company.parts(Market(panel, spy, MIN_PRICE), last, company.download(last), panel.values["split"])
@@ -287,7 +295,7 @@ def run(now: datetime, folder: Path = STATE, write: bool = True, need_informatio
         scores = pd.Series(1.0, index=state.get("best", [])) if parts is None or parts.empty else company.total(parts)
         if parts is not None and len(parts):
             state["best"] = best_known(x, scores)
-        rows = decide(books, x, scores, entry, due, stamp)
+        rows = decide(books, x, scores, entry, due, stamp, log=log)
         state["decided"] |= {k: str(last) for k in due}
     rows = [r | {"name": names.get(r["symbol"], "")} for r in rows]
     if write:
@@ -298,7 +306,7 @@ def run(now: datetime, folder: Path = STATE, write: bool = True, need_informatio
         if len(vetoes):
             follow(vetoes, panel, spy).to_csv(folder / "vetoes_followed.csv", index=False)
         save(state, folder)
-    return {"state": state, "orders": rows, "trades": trades, "equity": equity, "due": due,
+    return {"state": state, "orders": rows, "trades": trades, "equity": equity, "due": due, "log": log, "leaving": leaving,
             "market": {"last": last, "entry": entry, "panel": panel, "spy": spy, "picture": x, "parts": parts, "stamp": stamp, "on_time": entry == str(next_session(last))}}
 
 
@@ -417,6 +425,12 @@ def today(state: dict, folder: Path) -> str:
         done += [f"| קנייה | {name(t.symbol)} | {SLEEVES[t.book]['label']} | {float(t.entry_price):,.2f}$ | {float(t.shares) * float(t.entry_price):,.0f}$ | |" for t in sold.itertuples() if t.entry == day]
         done += [f"| מכירה, {WHY[t.reason]} | {name(t.symbol)} | {SLEEVES[t.book]['label']} | {float(t.exit_price):,.2f}$ | {float(t.shares) * float(t.exit_price):,.0f}$ | {pct(float(t.return_pct), 1)}, {float(t.pnl):+,.0f}$ |" for t in sold.itertuples()]
         L += ["| פעולה | מניה | סוג | מחיר | סכום | תוצאה |", "|---|---|---|---|---|---|"] + done if done else ["לא בוצעו עסקאות."]
+        from . import journal
+        bought, out = journal.reasons(folder.parent / "journal")
+        why = [(name(p.symbol), "נקנתה", bought.get((k, p.symbol, day))) for k, p in held if p.entry_session == day]
+        for t in sold.itertuples():
+            why += [(name(t.symbol), "נקנתה", bought.get((t.book, t.symbol, t.entry))), (name(t.symbol), "נמכרה", out.get((t.book, t.symbol, t.entry)))]
+        L += ["", "**למה:**", ""] + [f"- **{q}** {what}: " + re.sub(r"(?<![א-ת\d])([+-]\d)", "\u200e\\1", text) for q, what, text in why if text] if any(w[2] for w in why) else []
         x = e.iloc[-1]
         L += ["", "**מול S&P 500**", "", "| | היום | מההתחלה | שווי |", "|---|---|---|---|",
               f"| **הבוט** | {pct(x.trader_day_pct)} | {pct(100 * (total / CAPITAL - 1))} | {total:,.0f}$ |",
@@ -455,10 +469,15 @@ def main(argv=None, now: datetime | None = None) -> int:
     if a.command == "veto":
         print("cancelled:", veto(a.symbol, a.why, a.source, now))
         return 0
-    from . import league, news                    # they are built on this module
+    from . import journal, league, news           # they are built on this module
     table, last = league.load(league.STATE / "state.json"), last_complete_session(now)
     r = run(now, write=a.command == "run", need_information=table is None or league.due(table, last))
     league.run(r["market"], write=a.command == "run")
+    if a.command == "run":
+        try:
+            print("journal:", journal.write(r))
+        except Exception as e:                       # the ledgers are already saved, and `python -m bot.journal` says what is missing
+            print("JOURNAL FAILED, the trades themselves are saved:", repr(e))
     followed = news.follow(r["market"]["panel"])
     if a.command == "run" and len(followed):
         followed.to_csv(news.STATE / "followed.csv", index=False)
