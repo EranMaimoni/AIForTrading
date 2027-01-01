@@ -22,7 +22,7 @@ def every(d):
 
 
 if __name__ == "__main__":
-    parts = [R.load(sys.argv[1], "1996-01-01", "2018-01-31"), R.load(sys.argv[2], "2018-02-01", "2026-12-31", unfinished=True)]; W = P.Whole(parts)
+    parts = [R.load(sys.argv[1], "1996-01-01", "2018-01-31"), R.load(sys.argv[2], "2018-02-01", "2026-12-31", unfinished=20)]; W = P.Whole(parts)
     got = [every(d) for d in parts]; C = {k: W.calendar(np.concatenate([g[k] for g in got])).loc["1997":] for k in got[0]}
     C["four starts, in and out"] = pd.DataFrame({s: P.split(C["three, in and out"], [s, s + 3, s + 6, s + 9]) for s in range(3)})
     mix = {m: W.calendar(np.concatenate([R.play(d, R.first(d, K), own=True, size=m)[0] for d in parts])).loc["1997":] for m in np.arange(0, 1.01, 0.05)}

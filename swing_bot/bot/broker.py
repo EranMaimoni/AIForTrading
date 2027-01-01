@@ -23,6 +23,7 @@ class Order:
     cost: float           # spread + slippage per side, fraction of price
     ref_price: float      # decision close, for the order sheet
     decided_at: str = ""
+    weight: float = 0.0   # share of the book; 0 = one slot
 
 
 @dataclass
@@ -150,7 +151,7 @@ class Book:
         r = self.rules
         if len(self.positions) >= r.slots or any(p.symbol == o.symbol for p in self.positions):
             return
-        full = self.equity / r.slots
+        full = self.equity * o.weight if o.weight else self.equity / r.slots
         value = min(full, max(0.0, self.cash - r.commission) / (1 + o.cost))
         if value < 0.25 * full or not price > 0 or not o.atr > 0:
             return

@@ -39,7 +39,7 @@ def test_a_new_year_waits_for_its_list_and_keeps_a_stock_that_won_again(monkeypa
     G.decide_year(b, picture(True), "2027-01-04", "S", memo)
     b["top3"].session("2027-01-04", lambda q: BAR, FLAT)
     G.decide_year(b, picture(True), "2028-01-03", "S", memo)
-    assert memo["winners"] == "2027" and W.warning(memo, date(2028, 1, 3)) and not W.warning(memo, date(2027, 12, 31))
+    assert memo["winners"] == "2027" and W.warning(memo, date(2028, 1, 3)) and not W.warning(memo, date(2027, 3, 31))
     monkeypatch.setitem(W.LISTS, 2027, {"DELL": 90, "NEXT": 80, "SPY": 70})
     G.decide_year(b, picture(True), "2028-01-04", "S", memo)
     assert sorted(p.symbol for p in b["top3"].positions if p.exit_reason) == ["MRNA", "OKTA"] and [o.symbol for o in b["top3"].orders] == ["NEXT", "SPY"]
@@ -72,3 +72,51 @@ def test_the_monthly_bot_leaves_below_the_average_of_the_stock_and_comes_back():
     assert [o.symbol for o in k.orders] == ["OKTA"]
     k.session("2027-03-01", lambda q: BAR, FLAT)
     assert len(k.positions) == 3
+
+
+def wide(above, **vol):
+    x = picture(above)
+    x.loc["IEF"] = x.loc["GLD"] = x.loc["SPY"]
+    x["calm"] = [-vol.get(q, 0.2) / 252 ** 0.5 for q in x.index]
+    return x
+
+
+def test_every_plan_has_its_own_shares_and_moves_only_what_changed():
+    b, memo, x = books(), {}, wide(True, MRNA=0.8)
+    G.decide_plans(b, x, "2027-01-04", "S", memo)
+    w = lambda k: {o.symbol: round(o.weight, 3) for o in b[k].orders}
+    assert w("top1_own") == {"MRNA": 1} and w("top3_half") == {"MRNA": 0.167, "OKTA": 0.167, "DELL": 0.167} and w("top3_four") == {"MRNA": 0.083, "OKTA": 0.083, "DELL": 0.083}
+    assert w("top3_gold") == {"MRNA": 0.167, "OKTA": 0.167, "DELL": 0.167, "IEF": 0.25, "GLD": 0.25} and w("top3_target") == {"MRNA": 0.167, "OKTA": 0.333, "DELL": 0.333}
+    for k in W.PLANS:
+        b[k].session("2027-01-04", lambda q: BAR, FLAT)
+    size = lambda k: {p.symbol: round(p.shares * 50 / b[k].equity, 2) for p in b[k].positions}
+    assert size("top3_gold") == {"MRNA": 0.17, "OKTA": 0.17, "DELL": 0.17, "IEF": 0.25, "GLD": 0.25}
+    y = wide(True, MRNA=0.4)
+    y.loc[["OKTA", "SPY"], "above200"] = False
+    G.decide_plans(b, y, "2027-02-01", "S", memo)
+    gone = lambda k: {p.symbol: p.exit_reason for p in b[k].positions if p.exit_reason}
+    assert gone("top3_half") == {"OKTA": "average"} == gone("top3_four") and not b["top3_half"].orders and not gone("top1_own")
+    assert gone("top3_target") == {"MRNA": "resize", "OKTA": "average"} and w("top3_target") == {"MRNA": 0.333}
+    assert set(gone("top3_bear").values()) == {"market"} and len(gone("top3_bear")) == 3 and w("top3_bear") == {"IEF": 1}
+    for k in W.PLANS:
+        for c in b[k].session("2027-02-01", lambda q: BAR, FLAT):
+            assert J.why_sell(c)
+    assert size("top3_target") == {"DELL": 0.33, "MRNA": 0.33} and size("top3_bear") == {"IEF": 1.0}
+    before = len(b["top3_bear"].orders)
+    G.decide_plans(b, x, "2027-02-10", "S", memo)
+    assert len(b["top3_bear"].orders) == before                                   # the same month: nothing
+
+
+def test_four_starts_wait_for_their_lists_and_add_up_the_same_stock(monkeypatch):
+    b, memo, x = books(), {}, wide(True)
+    k = b["top3_four"]
+    G.decide_plans(b, x, "2027-01-04", "S", memo)
+    k.session("2027-01-04", lambda q: BAR, FLAT)
+    assert W.quarters(date(2027, 3, 31)) == ["2026-12"] and W.quarters(date(2027, 4, 1)) == ["2026-12", "2027-03"] and W.quarters(date(2028, 1, 3)) == ["2027-03", "2027-06", "2027-09", "2027-12"]
+    assert "2027-03" in W.warning({"winners": "2027"}, date(2027, 4, 1)) and not W.warning({"winners": "2027"}, date(2027, 3, 31))
+    G.decide_plans(b, x, "2027-04-01", "S", memo)
+    assert not k.orders
+    monkeypatch.setitem(W.QUARTERS, "2027-03", {"MRNA": 300, "NEXT": 200, "PANW": 150})
+    G.decide_plans(b, x, "2027-04-02", "S", memo)
+    assert {o.symbol: round(o.weight, 3) for o in k.orders} == {"MRNA": 0.167, "NEXT": 0.083, "PANW": 0.083} and [p.symbol for p in k.positions if p.exit_reason] == ["MRNA"]
+    assert "2027-03" in J.why_buy("top3_four", "NEXT", 1, 3, {}, {}) and not W.warning({"winners": "2027"}, date(2027, 4, 2))

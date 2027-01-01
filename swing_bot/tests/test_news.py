@@ -22,7 +22,7 @@ def test_the_twins_draw_the_same_stocks_and_only_strategies_are_named_so():
     G.decide(b, x, parts, "2026-01-05", True, True, 7, memo=memo)
     for k in range(35):
         assert [o.symbol for o in b[f"random-{k:02d}"].orders] == [o.symbol for o in b[f"informed-{k:02d}"].orders] and b[f"random-{k:02d}"].rules == b[f"informed-{k:02d}"].rules
-    assert len(memo["draw"]) == 35 and len(W.readers(b)) == 35 and len(G.strategies(b)) == 77
+    assert len(memo["draw"]) == 35 and len(W.readers(b)) == 35 and len(G.strategies(b)) == 83
 
 
 def test_only_facts_about_the_company_itself_are_shown():
