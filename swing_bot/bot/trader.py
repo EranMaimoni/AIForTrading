@@ -470,7 +470,7 @@ def main(argv=None, now: datetime | None = None) -> int:
     if a.command == "veto":
         print("cancelled:", veto(a.symbol, a.why, a.source, now))
         return 0
-    from . import journal, league, news, weekly   # they are built on this module
+    from . import journal, league, lessons, news, weekly   # they are built on this module
     table, last = league.load(league.STATE / "state.json"), last_complete_session(now)
     r = run(now, write=a.command == "run", need_information=table is None or league.due(table, last))
     league.run(r["market"], write=a.command == "run")
@@ -483,6 +483,13 @@ def main(argv=None, now: datetime | None = None) -> int:
         weekly.run(r["market"], write=a.command == "run")
     except Exception as e:                           # the other books are already saved, and the next run plays the missed sessions
         print("WEEKLY FAILED, its bots wait for the next run:", repr(e))
+    if a.command == "run":
+        try:
+            print("lessons:", lessons.follow(r["market"]["panel"], r["market"]["spy"]), "stocks followed after their decision")
+            (lessons.STATE).mkdir(parents=True, exist_ok=True)
+            (lessons.STATE / "REPORT.md").write_text(lessons.text(lessons.summary()))
+        except Exception as e:
+            print("LESSONS FAILED, they are filled again on the next run:", repr(e))
     followed = news.follow(r["market"]["panel"])
     if a.command == "run" and len(followed):
         followed.to_csv(news.STATE / "followed.csv", index=False)
