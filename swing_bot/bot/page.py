@@ -11,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import league as G
-from . import journal, learners, metrics, news, weekly
+from . import journal, learners, metrics, news, weekly, yardsticks
 from . import trader as T
 from .rules import explain, exits
 
@@ -48,6 +48,8 @@ def build(trader: Path = T.STATE, league: Path = G.STATE) -> dict:
     risk = lambda v, spy, t: metrics.measures(v, spy, T.CAPITAL, bills) | metrics.trades(t["return_pct"] if len(t) else [])
     main = {"dates": list(e["date"]) if len(e) else [], "bot": grow(e["trader"]) if len(e) else [], "spy": grow(e["spy"]) if len(e) else [],
             "parts": [{"label": spec["label"], "slots": spec["rules"].slots, "share": spec["share"], "sells": exits(spec["rules"])} | account(m["books"][k], tr, why) for k, spec in T.SLEEVES.items()]}
+    yard = lambda dates: {k: grow(yardsticks.worth(k, list(dates))) for k in yardsticks.FUNDS}
+    main["yard"] = yard(main["dates"])
     main["risk"] = [risk(e["trader"], e["spy"], tr), risk(e["spy"], e["spy"], [])] if len(e) else None
     day = m["last_session"]
     main["day"] = day
@@ -70,7 +72,16 @@ def build(trader: Path = T.STATE, league: Path = G.STATE) -> dict:
     lucky = [k for k in le if k.startswith("random-")]
     luck = {"best": grow(le[lucky].max(axis=1)), "middle": grow(le[lucky].median(axis=1))} if len(le) else {"best": [], "middle": []}
     symbols = {x[0] for b in bots for x in b["held"]} | {x[0] for b in bots for x in b["wait"]} | {p.symbol for _, p in held}
-    return {"day": s["last_session"] if s else day, "main": main, "dates": list(le["date"]) if len(le) else [], "spy": grow(le["SPY"]) if len(le) else [], "luck": luck, "random": len(lucky) or G.RANDOM // 2, "news": news.summary(), "weekly": weekly.page(trader.parent / "weekly"),
+    made = weekly.page(trader.parent / "weekly")
+    for b in made["bots"]:
+        b["yard"] = yard(b["dates"])
+    yards = []
+    for k, name in yardsticks.FUNDS.items():
+        live, old = yardsticks.worth(k, list(le["date"])) if len(le) else [], yardsticks.months(k, past["months"])
+        v = old[0] if old else None
+        yards.append({"id": k, "name": name, "live": grow(live), "risk": risk(pd.Series(live), le["SPY"], []) if live else None, "past": old[1] if old else [],
+                      "year": round(float(100 * ((v.iloc[-1] / T.CAPITAL) ** (252 / len(v)) - 1)), 1) if old else None, "past_risk": metrics.measures(v, v, T.CAPITAL, past.get("bills", 2.8)) if old else None})
+    return {"yards": yards, "day": s["last_session"] if s else day, "main": main, "dates": list(le["date"]) if len(le) else [], "spy": grow(le["SPY"]) if len(le) else [], "luck": luck, "random": len(lucky) or G.RANDOM // 2, "news": news.summary(), "weekly": made,
             "families": FAMILY, "bots": bots, "funds": {k: v for k, v in names.items() if k in symbols},
             "past": {k: past[k] for k in ("months", "spy", "spy_year", "spy_fall", "spy_risk", "main", "random")}, "spy_risk": risk(le["SPY"], le["SPY"], []) if len(le) else None,
             "mixes": json.loads((league / "combinations.json").read_text()) if (league / "combinations.json").exists() else None}

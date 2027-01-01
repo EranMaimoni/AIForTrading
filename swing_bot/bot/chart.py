@@ -1,14 +1,15 @@
-"""The chart of the daily report: the bot against the S&P 500 since the start, in percent."""
+"""The chart of the daily report: the bot against the S&P 500 and other indexes since the start, in percent."""
 from __future__ import annotations
 
 from pathlib import Path
 
 import pandas as pd
 
-BOT, SPY, INK, MUTED, GRID = "#257de0", "#f47230", "#191919", "#666666", "#e7e7e7"
+BOT, SPY, NASDAQ, WORLD, INK, MUTED, GRID = "#257de0", "#f47230", "#6b2fa8", "#12a07c", "#191919", "#666666", "#e7e7e7"
 
 
-def draw(folder: Path, note: str = "") -> Path | None:
+def draw(folder: Path, note: str = "", yard: list[tuple[str, list[float]]] = ()) -> Path | None:
+    """`yard`: [(name, worth at every close)] of other indexes, from yardsticks.py."""
     path = folder / "equity.csv"
     if not path.exists():
         return None
@@ -26,17 +27,24 @@ def draw(folder: Path, note: str = "") -> Path | None:
     mark = {"marker": "o", "ms": 5} if len(e) <= 10 else {}
     ax.plot(x, spy, color=SPY, lw=2, solid_capstyle="round", **mark)
     ax.plot(x, bot, color=BOT, lw=2, solid_capstyle="round", **mark)
-    top, bottom = max(bot + spy), min(bot + spy)
+    lines = [("הבוט", bot, BOT), ("S&P 500", spy, SPY)]
+    for (name, worth), colour, dash in zip(yard, (NASDAQ, WORLD), ((0, (6, 2)), (0, (1.5, 1.5)))):
+        if len(worth) == len(e):
+            lines.append((name, [0.0] + [100 * (v / 5e4 - 1) for v in worth], colour))
+            ax.plot(x, lines[-1][1], color=colour, lw=1.5, ls=dash, zorder=1.5, **mark)
+    every = [v for _, q, _ in lines for v in q]
+    top, bottom = max(every), min(every)
     room = max(top - bottom, 0.5)
     ax.set_ylim(bottom - 0.12 * room, top + 0.12 * room)
-    a, b = bot[-1], spy[-1]                                  # the two names stand beside the ends of the lines, never on each other
-    least = 0.11 * 1.24 * room
-    if abs(a - b) < least:
-        middle, side = (a + b) / 2, 1 if a >= b else -1
-        a, b = middle + side * least / 2, middle - side * least / 2
-    for y, value, name, colour in ((a, bot[-1], "הבוט", BOT), (b, spy[-1], "S&P 500", SPY)):
-        ax.annotate("●", (1.01, y), xycoords=("axes fraction", "data"), color=colour, fontsize=9, va="center")
-        ax.annotate(f"{name}\n{value:+.2f}%", (1.04, y), xycoords=("axes fraction", "data"), color=INK, fontsize=10, va="center")
+    least, ends = 0.13 * 1.24 * room, sorted(([q[-1], q[-1], name, colour] for name, q, colour in lines), key=lambda z: z[0])      # the names stand beside the ends of the lines, never on each other
+    middle = sum(z[0] for z in ends) / len(ends)
+    for low, high in zip(ends, ends[1:]):
+        high[0] = max(high[0], low[0] + least)
+    shift = middle - sum(z[0] for z in ends) / len(ends)
+    shift += max(0, bottom - 0.08 * room - ends[0][0] - shift) - max(0, ends[-1][0] + shift - top - 0.08 * room)
+    for y, value, name, colour in ends:
+        ax.annotate("●", (1.01, y + shift), xycoords=("axes fraction", "data"), color=colour, fontsize=9, va="center")
+        ax.annotate(f"{name}\n\u200e{value:+.2f}%", (1.04, y + shift), xycoords=("axes fraction", "data"), color=INK, fontsize=10, va="center")
     ax.xaxis.set_major_locator(MaxNLocator(5, integer=True))
     days = [""] + list(e["date"])
     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: "/".join(str(int(p)) for p in reversed(days[int(v)].split("-")[1:])) if 0 < v < len(days) and v == int(v) else ("התחלה" if v == 0 else "")))

@@ -410,7 +410,7 @@ def risk_line(e: pd.DataFrame, bills: float) -> str:
     return line + (f" שארפ {a['sharpe']:.2f}, במדד {b['sharpe']:.2f}." if a["sharpe"] is not None and b["sharpe"] is not None else f" שארפ יוצג אחרי {metrics.LEAST} ימי מסחר.")
 
 
-def today(state: dict, folder: Path) -> str:
+def today(state: dict, folder: Path, yard: list[tuple[str, list[float]]] = ()) -> str:
     """The daily message in Hebrew, computed only from the ledger: first the trades, then the comparison (the chart is sent with it)."""
     csv = lambda n: pd.read_csv(folder / n, keep_default_na=False) if (folder / n).exists() else pd.DataFrame()
     e, tr, books, day = csv("equity.csv"), csv("trades.csv"), state["books"], state["last_session"]
@@ -432,10 +432,11 @@ def today(state: dict, folder: Path) -> str:
             why += [(name(t.symbol), "נקנתה", bought.get((t.book, t.symbol, t.entry))), (name(t.symbol), "נמכרה", out.get((t.book, t.symbol, t.entry)))]
         L += ["", "**למה:**", ""] + [f"- **{q}** {what}: " + re.sub(r"(?<![א-ת\d])([+-]\d)", "\u200e\\1", text) for q, what, text in why if text] if any(w[2] for w in why) else []
         x = e.iloc[-1]
-        L += ["", "**מול S&P 500**", "", "| | היום | מההתחלה | שווי |", "|---|---|---|---|",
+        L += ["", "**מול המדדים**", "", "| | היום | מההתחלה | שווי |", "|---|---|---|---|",
               f"| **הבוט** | {pct(x.trader_day_pct)} | {pct(100 * (total / CAPITAL - 1))} | {total:,.0f}$ |",
               f"| S&P 500 | {pct(x.spy_day_pct)} | {pct(100 * (state['spy'] / CAPITAL - 1))} | {state['spy']:,.0f}$ |",
-              f"| **הפרש** | {pct(x.trader_day_pct - x.spy_day_pct)} | {pct(100 * (total - state['spy']) / CAPITAL)} | \u200e{total - state['spy']:+,.0f}$ |", "",
+              *(f"| {n} | {pct(100 * (v[-1] / ([CAPITAL] + v)[-2] - 1))} | {pct(100 * (v[-1] / CAPITAL - 1))} | {v[-1]:,.0f}$ |" for n, v in yard if len(v) == len(e)),
+              f"| **הפרש מ-S&P 500** | {pct(x.trader_day_pct - x.spy_day_pct)} | {pct(100 * (total - state['spy']) / CAPITAL)} | \u200e{total - state['spy']:+,.0f}$ |", "",
               f"הבוט ניצח ב-{int((e['trader_day_pct'] > e['spy_day_pct']).sum())} מ-{len(e)} ימים.", "", risk_line(e, state.get("bills", 0.0)), ""]
     wait = [f"{name(o.symbol)} {SLEEVES[k]['label']}" for k, b in books.items() for o in b.orders]
     for title, items in (("יימכרו בפתיחה הבאה", [p.symbol for _, p in held if p.exit_reason]), ("ייקנו בפתיחה הבאה", wait)):
@@ -457,13 +458,15 @@ def main(argv=None, now: datetime | None = None) -> int:
         (STATE / "REPORT.md").write_text(render(load(STATE / "state.json"), STATE))
         return 0
     if a.command == "today":
-        from . import chart, league, news, weekly
+        from . import chart, league, news, weekly, yardsticks
         state, table = load(STATE / "state.json"), league.load(league.STATE / "state.json")
-        print(today(state, STATE))
+        dates = list(pd.read_csv(STATE / "equity.csv")["date"]) if (STATE / "equity.csv").exists() else []
+        yard = [(n, yardsticks.worth(k, dates)) for k, n in yardsticks.FUNDS.items()]
+        print(today(state, STATE, yard))
         print("\n" + (league.today(table) if table else "הליגה עוד לא התחילה."))
         print("\n" + news.today())
         print("\n" + weekly.today())
-        picture_file = chart.draw(STATE)
+        picture_file = chart.draw(STATE, yard=yard)
         if picture_file:
             print("chart:", picture_file)
         return 0
