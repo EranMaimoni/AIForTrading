@@ -92,7 +92,7 @@ def test_same_month_needs_three_years_and_never_sees_the_month_itself():
 def test_every_bot_has_a_name_and_rules():
     b = G.new_books()
     n = G.strategies(b)
-    assert len(n) == 76 and len(b) == 146 and len({G.label(k) for k in n}) == 76
+    assert len(n) == 77 and len(b) == 147 and len({G.label(k) for k in n}) == 77
     for k in n:
         e = rules.explain(k, b[k].rules)
         assert e["idea"] and e["buys"] and e["sells"], k

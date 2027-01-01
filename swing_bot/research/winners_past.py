@@ -17,9 +17,27 @@ from bot import metrics as M
 from bot import winners
 from bot.prices import fetch
 
-P = {k: (b["open"] * b["factor"], b["close"] * b["factor"]) for k, b in W.B.items() if b is not None}
+def monthly(k, d, money, fee=2.5, cost=0.0005):
+    """One stock of protocol 35 through the days `d`: in the index whenever the last month closed below its own average. Returns its worth and the trades."""
+    o, c = P[k]; whole = LONG.get(k, c); mean = whole.rolling(200, min_periods=60).mean(); before = whole.index[whole.index < d[0]][-1]
+    c, o = c.reindex(d).ffill(), o.reindex(d).ffill(); inside, want, v, out, got, bought = False, bool(whole[before] > mean[before]), money, [], [], 0.0
+    for i, t_ in enumerate(d):
+        night = 1.0 if i == 0 else o[t_] / c[d[i - 1]] if inside else spy[0][t_] / spy[1][d[i - 1]]; v *= night
+        if want != inside:
+            v = (v - fee) * (1 - cost); inside = want
+            if inside: bought = v
+            else: got.append(100 * (v / bought - 1))
+        v *= c[t_] / o[t_] if inside else spy[1][t_] / spy[0][t_]
+        if i + 1 < len(d) and d[i + 1].month != t_.month: want = bool(whole.asof(t_) > mean.asof(t_))
+        out.append(v)
+    if inside: out[-1] = out[-1] * (1 - cost) - fee; got.append(100 * (out[-1] / bought - 1))
+    return pd.Series(out, d), got
+
+
+P, LONG = {k: (b["open"] * b["factor"], b["close"] * b["factor"]) for k, b in W.B.items() if b is not None}, {}
 dead = pd.read_parquet(sys.argv[1])
 for k, y in (("MRO", 2022), ("HES", 2023)):                        # bought by other companies since; quoted prices, plus the dividends of the year
+    LONG[k] = dead[dead["sym"] == k].assign(date=pd.to_datetime(dead["date"])).set_index("date")["c"].astype(float).sort_index()       # quoted prices for the average, without the small dividends
     f = dead[(dead["sym"] == k) & (pd.to_datetime(dead["date"]).dt.year == y)].set_index("date")[["o", "c"]].astype(float); f.columns = ["open", "close"]
     paid = {"MRO": 0.32, "HES": 1.75}[k] * np.linspace(0, 1, len(f))
     P[k] = f["open"], f["close"] + paid
@@ -36,6 +54,8 @@ for name, (n, careful) in winners.BOTS.items():
         d = t[t.year == y]; v0 = v * spy[0][d[0]] / spy[1][spy[1].index < d[0]].iloc[-1]           # the night before the first open, in the index
         if careful and not W.above[y - 1]:
             s = v0 * spy[1][d] / spy[0][d[0]]
+        elif name in winners.MONTHLY:
+            both = [monthly(k, d, v0 / n) for k in W.TOP5[y - 1][:n]]; s = sum(x for x, _ in both); returns += [g for _, q in both for g in q]
         else:
             part = [(v0 / n - 2.5) * 0.9995 * P[k][1].reindex(d).ffill() / P[k][0][d[0]] for k in W.TOP5[y - 1][:n]]
             returns += [100 * (x.iloc[-1] * 0.9995 / (v0 / n) - 1) for x in part]; s = sum(part); s.iloc[-1] = s.iloc[-1] * 0.9995 - 2.5 * n

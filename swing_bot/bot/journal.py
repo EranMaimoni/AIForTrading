@@ -10,7 +10,7 @@ state/journal/
     sells.csv    a closed trade: the reason in words, levels, result, the index in the same days, best and worst moment
     facts.csv    the numbers of a stock at the close of a decision: one row for all the bots that used it
     market.csv   the state of the market on that day
-Covered: the main bot, the 76 strategies, and random-NN as the yardstick. Their twins differ only by news (state/news).
+Covered: the main bot, the 77 strategies, and random-NN as the yardstick. Their twins differ only by news (state/news).
 """
 from __future__ import annotations
 
@@ -119,7 +119,7 @@ def why_buy(bot: str, symbol: str, place, of, f: dict, m: dict) -> str:
         return "הגרלה" + (f", מקום {place}" if place else "")
     if bot in winners.BOTS:
         year, gains = next(((y, v) for y, v in sorted(winners.LISTS.items(), reverse=True) if symbol in v), (None, {}))
-        return f"מקום {place} ב-S&P 500 בשנת {year}: {gains[symbol]:+.0f}% בשנה" if year else f"מקום {place} ברשימת השנה"
+        return f"מקום {place} ב-S&P 500 בשנת {year}: {gains[symbol]:+.0f}% בשנה" + (", והיא מעל ממוצע 200 יום של עצמה" if bot in winners.MONTHLY else "") if year else f"מקום {place} ברשימת השנה"
     if bot == "medium" and symbol in T.FUNDS:
         head, keys = "המקום השמור לקרן: החזקה מבין הקרנות שמעל ממוצע 200 יום", ("quarter", "ret63", "over200")
     else:
@@ -146,6 +146,8 @@ def why_sell(t: dict, place=None, of=None) -> str:
         return f"נגמר הזמן: {t['sessions']} ימי מסחר, בלי סטופ ובלי יעד"
     if t["reason"] == "delisted":
         return "הפסיקה להיסחר"
+    if t["reason"] == "average":
+        return "סגרה את החודש מתחת לממוצע 200 יום של עצמה. אם תחזור מעליו בסוף חודש, תיקנה שוב"
     if bot in winners.BOTS:
         return "נגמרה השנה, והיא לא ברשימה החדשה"
     if way in N.PLANS:

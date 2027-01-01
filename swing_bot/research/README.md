@@ -45,4 +45,4 @@
 
 `holdout.py` הורץ פעם אחת בלבד, אחרי commit `566ac7c`. מאז 2026 כבר לא יכולה לשמש כבדיקה נקייה.
 
-**Last year's winners (protocols 30-32):** `last_year_winner.py` one stock a year; `last_year_winners_tax.py` one or five, after tax, with the 200-day condition; `last_year_winners_hold.py` selling only after a losing year; `last_year_winners_september.py` September, the condition every month, and how long it takes to know; `winners_risk_data.py` and `winners_risk.py` protocol 34, less risk; `winners_past.py` the simulation of the league's winners bots for the page.
+**Last year's winners (protocols 30-32):** `last_year_winner.py` one stock a year; `last_year_winners_tax.py` one or five, after tax, with the 200-day condition; `last_year_winners_hold.py` selling only after a losing year; `last_year_winners_september.py` September, the condition every month, and how long it takes to know; `winners_risk_data.py` and `winners_risk.py` protocol 34, less risk, `winners_risk_whole.py` 1996-2026 in one line and protocol 35; `winners_past.py` the simulation of the league's winners bots for the page.

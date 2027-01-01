@@ -353,7 +353,7 @@ def follow(vetoes: pd.DataFrame, panel, spy: pd.DataFrame) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------- report
-WHY = {"stop": "סטופ", "target": "יעד רווח", "time": "נגמר הזמן", "rank": "הציון ירד", "delisted": "הפסיקה להיסחר", "idea": "המחקר הוציא אותה"}
+WHY = {"stop": "סטופ", "target": "יעד רווח", "time": "נגמר הזמן", "rank": "הציון ירד", "average": "ירדה מתחת לממוצע 200", "delisted": "הפסיקה להיסחר", "idea": "המחקר הוציא אותה"}
 
 
 def pct(x: float, digits: int = 2) -> str:

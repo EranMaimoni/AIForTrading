@@ -50,4 +50,4 @@ def test_a_bot_teaches_only_after_a_quarter_half_a_year_or_a_year(tmp_path):
     assert not few and a["short"][0] == 0 and a["short"][2] == 63 - sum(d > "2027-02-01" for d in days[:62])
     assert {"dip-medium", "funds", "dip-short", "payday"} <= half and not half & {"dip-long", "january", "fear", "top1"}
     assert {"dip-long", "january", "fear", "top1"} <= year and c["long"][0] == c["long"][1]
-    assert sum(v[1] for v in a.values()) == 76 and "dip-short" not in L.ripe(tmp_path, days[:70])[0]
+    assert sum(v[1] for v in a.values()) == 77 and "dip-short" not in L.ripe(tmp_path, days[:70])[0]

@@ -51,4 +51,24 @@ def test_a_bot_that_joins_later_begins_with_what_the_index_has_done(tmp_path):
     pd.DataFrame({"date": ["2026-12-31"], "SPY": [49664.0], "dip-short": [50000.0]}).to_csv(tmp_path / "equity.csv", index=False)
     assert G.join(s, tmp_path) == list(W.BOTS) and G.join(s, tmp_path) == []
     e = pd.read_csv(tmp_path / "equity.csv")
-    assert list(e.columns)[-6:] == list(W.BOTS) and e["top3"][0] == 49664.0 == s["books"]["top3"].equity
+    assert list(e.columns)[-len(W.BOTS):] == list(W.BOTS) and e["top3"][0] == 49664.0 == s["books"]["top3"].equity
+
+
+def test_the_monthly_bot_leaves_below_the_average_of_the_stock_and_comes_back():
+    b, memo, x = books(), {}, picture(True)
+    G.decide_month(b, x, "2027-01-04", "S", memo)
+    k = b["top3_own"]
+    assert [o.symbol for o in k.orders] == ["MRNA", "OKTA", "DELL"] and not b["top3"].orders
+    k.session("2027-01-04", lambda q: BAR, FLAT)
+    x.loc["OKTA", "above200"] = False
+    G.decide_month(b, x, "2027-01-20", "S", memo)
+    assert not any(p.exit_reason for p in k.positions)                            # the same month: nothing
+    G.decide_month(b, x.drop("DELL"), "2027-02-01", "S", memo)                    # no price of DELL tonight: it stays
+    assert {p.symbol: p.exit_reason for p in k.positions} == {"MRNA": "", "OKTA": "average", "DELL": ""} and not k.orders
+    sold = k.session("2027-02-01", lambda q: BAR, FLAT)
+    assert [c["symbol"] for c in sold] == ["OKTA"] and "ממוצע 200" in J.why_sell(sold[0])
+    x.loc["OKTA", "above200"] = True
+    G.decide_month(b, x, "2027-03-01", "S", memo)
+    assert [o.symbol for o in k.orders] == ["OKTA"]
+    k.session("2027-03-01", lambda q: BAR, FLAT)
+    assert len(k.positions) == 3
