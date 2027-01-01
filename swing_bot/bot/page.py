@@ -70,7 +70,8 @@ def build(trader: Path = T.STATE, league: Path = G.STATE) -> dict:
     symbols = {x[0] for b in bots for x in b["held"]} | {x[0] for b in bots for x in b["wait"]} | {p.symbol for _, p in held}
     return {"day": s["last_session"] if s else day, "main": main, "dates": list(le["date"]) if len(le) else [], "spy": grow(le["SPY"]) if len(le) else [], "luck": luck, "random": len(lucky) or G.RANDOM // 2, "news": news.summary(), "weekly": weekly.page(trader.parent / "weekly"),
             "families": FAMILY, "bots": bots, "funds": {k: v for k, v in names.items() if k in symbols},
-            "past": {k: past[k] for k in ("months", "spy", "spy_year", "spy_fall", "spy_risk", "main", "random")}, "spy_risk": risk(le["SPY"], le["SPY"], []) if len(le) else None}
+            "past": {k: past[k] for k in ("months", "spy", "spy_year", "spy_fall", "spy_risk", "main", "random")}, "spy_risk": risk(le["SPY"], le["SPY"], []) if len(le) else None,
+            "mixes": json.loads((league / "combinations.json").read_text()) if (league / "combinations.json").exists() else None}
 
 
 if __name__ == "__main__":
