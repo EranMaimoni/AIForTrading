@@ -1,4 +1,4 @@
-"""The simulation of the three winners bots for the page, 7.2019 to 12.2026, like the other bots: before tax, in state/league/past.json.
+"""The simulation of the winners bots for the page, 7.2019 to 12.2026, like the other bots: before tax, in state/league/past.json.
 
     python research/winners_past.py PRICES     PRICES: dead_ohlcv.parquet, daily prices of companies that no longer trade
 """

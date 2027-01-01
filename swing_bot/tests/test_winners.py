@@ -51,4 +51,4 @@ def test_a_bot_that_joins_later_begins_with_what_the_index_has_done(tmp_path):
     pd.DataFrame({"date": ["2026-12-31"], "SPY": [49664.0], "dip-short": [50000.0]}).to_csv(tmp_path / "equity.csv", index=False)
     assert G.join(s, tmp_path) == list(W.BOTS) and G.join(s, tmp_path) == []
     e = pd.read_csv(tmp_path / "equity.csv")
-    assert list(e.columns)[-3:] == list(W.BOTS) and e["top3"][0] == 49664.0 == s["books"]["top3"].equity
+    assert list(e.columns)[-5:] == list(W.BOTS) and e["top3"][0] == 49664.0 == s["books"]["top3"].equity

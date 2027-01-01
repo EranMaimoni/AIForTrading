@@ -33,7 +33,7 @@ def closes():
 
 def test_there_are_seventy_strategies_and_seventy_random_bots():
     b = G.new_books()
-    assert len(G.strategies(b)) == 73 and len(b) == 143 and len({G.label(k) for k in G.strategies(b)}) == 73
+    assert len(G.strategies(b)) == 75 and len(b) == 145 and len({G.label(k) for k in G.strategies(b)}) == 75
 
 
 def test_every_bot_finds_something_and_stocks_and_funds_do_not_mix():
@@ -110,7 +110,7 @@ def test_a_night_is_played_once_and_the_report_renders(tmp_path, monkeypatch):
     G.run(m, tmp_path)
     again = G.run(m, tmp_path)
     e = pd.read_csv(tmp_path / "equity.csv")
-    assert list(e["date"]) == ["2026-12-30", "2026-12-31"] and len(e.columns) == 145
+    assert list(e["date"]) == ["2026-12-30", "2026-12-31"] and len(e.columns) == 147
     assert abs(again["spy"] - 50000 * 103 / 101) < 1 and again["weekly"] == "2026-12-29"
     text = (tmp_path / "REPORT.md").read_text()
     assert text.count("\n| ") > 70 and "האקראי הטוב ביותר" in text and "S&P 500" in G.today(again, tmp_path)
