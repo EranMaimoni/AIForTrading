@@ -10,7 +10,7 @@ state/journal/
     sells.csv    a closed trade: the reason in words, levels, result, the index in the same days, best and worst moment
     facts.csv    the numbers of a stock at the close of a decision: one row for all the bots that used it
     market.csv   the state of the market on that day
-Covered: the main bot, the 75 strategies, and random-NN as the yardstick. Their twins differ only by news (state/news).
+Covered: the main bot, the 76 strategies, and random-NN as the yardstick. Their twins differ only by news (state/news).
 """
 from __future__ import annotations
 

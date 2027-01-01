@@ -92,12 +92,12 @@ def test_same_month_needs_three_years_and_never_sees_the_month_itself():
 def test_every_bot_has_a_name_and_rules():
     b = G.new_books()
     n = G.strategies(b)
-    assert len(n) == 75 and len(b) == 145 and len({G.label(k) for k in n}) == 75
+    assert len(n) == 76 and len(b) == 146 and len({G.label(k) for k in n}) == 76
     for k in n:
         e = rules.explain(k, b[k].rules)
         assert e["idea"] and e["buys"] and e["sells"], k
         assert len(e["uses"]) >= 2, k                         # protocol 26: never one parameter
-    assert sum(len(rules.explain(k, b[k].rules)["uses"]) < 3 for k in n) == 3
+    assert sum(len(rules.explain(k, b[k].rules)["uses"]) < 3 for k in n) == 4
 
 
 def test_a_plan_sells_what_it_no_longer_wants_and_january_acts_once():
