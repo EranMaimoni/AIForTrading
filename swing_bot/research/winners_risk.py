@@ -32,10 +32,15 @@ class Set:
         self.vol = pd.DataFrame(self.r.transpose(1, 0, 2).reshape(r.shape[1] + 1, -1)).rolling(63, min_periods=21).std().to_numpy().reshape(r.shape[1] + 1, len(at), -1).transpose(1, 0, 2) * YEAR ** 0.5
         self.mean200 = pd.DataFrame(self.c.transpose(1, 0, 2).reshape(self.c.shape[1], -1)).rolling(200, min_periods=60).mean().to_numpy().reshape(self.c.shape[1], len(at), -1).transpose(1, 0, 2)
         self.jump = np.nanmax(self.r[:, 1:253], axis=1)
+        self.always = np.ones(dates.shape, bool); self.week = np.zeros(dates.shape, bool); self.week[:, 1:-1] = np.diff(dates[:, 1:].astype("datetime64[D]").astype(int)) > 2
+        self.up = (SC > SC.rolling(200).mean()).reindex(dates.ravel()).to_numpy().reshape(dates.shape)
         self.month = np.zeros(dates.shape, bool); self.month[:, 1:-1] = dates[:, 1:-1].astype("datetime64[M]") != dates[:, 2:].astype("datetime64[M]")
 
 
-def play(d: Set, pick, size=1.0, stop=0.0, trail=0.0, own=False, target=0.0, steps=1, half=False, inverse=False):
+orders = [0.0]                                                                     # sales and purchases inside the year, per list, of the last play with `own`
+
+
+def play(d: Set, pick, size=1.0, stop=0.0, trail=0.0, own=False, target=0.0, steps=1, half=False, inverse=False, every="month", room=0.0, market=False):
     """Daily growth of every cohort, [cohort, hold]: day 1 from the open of the purchase, the last day to the open of the sale."""
     n, k = pick.shape
     c, o, vol, mean = (np.take_along_axis(a[:, 252:], pick[:, None, :], 2) for a in (d.c, d.o, d.vol, d.mean200))
@@ -45,11 +50,12 @@ def play(d: Set, pick, size=1.0, stop=0.0, trail=0.0, own=False, target=0.0, ste
     full = share * size
     inside = full / steps if steps > 1 else full.copy()
     if target: inside = full * np.minimum(1, target / vol[:, 0])
+    if market: mean = np.where(d.up[:, :, None], 0.0, np.inf) * np.ones((1, 1, k))      # the average of the index speaks for every stock
     if own: inside = np.where(c[:, 0] > mean[:, 0], full, 0)
     want, out = inside.copy(), np.zeros((n, k), bool)
     stock, index = want * (1 - COST), 1 - want.sum(1)                              # worth, bought at the open of day 1
     entry, peak, halved, v = o[:, 1], o[:, 1].copy(), np.zeros((n, k), bool), np.ones(n)
-    growth, held = np.ones((n, d.hold)), [want.sum(1)]
+    growth, held = np.ones((n, d.hold)), [want.sum(1)]; orders[0] = 0
     for t in range(1, d.hold + 1):
         if t > 1:                                                                  # the night, then the orders of yesterday's close
             stock, index = stock * o[:, t] / c[:, t - 1], index * d.io[:, t] / d.ic[:, t - 1]
@@ -69,9 +75,11 @@ def play(d: Set, pick, size=1.0, stop=0.0, trail=0.0, own=False, target=0.0, ste
             up = ~halved & (c[:, t] > 2 * entry); halved |= up
             want = np.where(up, (stock / total[:, None]) / 2, want); mark |= up; change = True
         if target or own or steps > 1:
-            m = d.month[:, t][:, None] & ~out
+            m = ({"month": d.month, "week": d.week, "day": d.always}[every])[:, t][:, None] & ~out
             if target: new = full * np.minimum(1, target / vol[:, t])
-            elif own: new = np.where(c[:, t] > mean[:, t], np.where(stock > 0, stock / total[:, None], full), 0)
+            elif own:
+                inside_now = stock > 0; above = np.where(inside_now, c[:, t] > mean[:, t] * (1 - room), c[:, t] > mean[:, t] * (1 + room))
+                new = np.where(above, np.where(inside_now, stock / total[:, None], full), 0); m = m & (above != inside_now); orders[0] += (m.sum() / n)
             else: new = np.where((t < 21 * steps - 10), stock / total[:, None] + full / steps, stock / total[:, None])
             want = np.where(m, new, want); mark |= m; change = True
     return growth, np.mean(held)
