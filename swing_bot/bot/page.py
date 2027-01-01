@@ -11,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import league as G
-from . import journal, metrics, news
+from . import journal, metrics, news, weekly
 from . import trader as T
 from .rules import explain, exits
 
@@ -68,7 +68,7 @@ def build(trader: Path = T.STATE, league: Path = G.STATE) -> dict:
     lucky = [k for k in le if k.startswith("random-")]
     luck = {"best": grow(le[lucky].max(axis=1)), "middle": grow(le[lucky].median(axis=1))} if len(le) else {"best": [], "middle": []}
     symbols = {x[0] for b in bots for x in b["held"]} | {x[0] for b in bots for x in b["wait"]} | {p.symbol for _, p in held}
-    return {"day": s["last_session"] if s else day, "main": main, "dates": list(le["date"]) if len(le) else [], "spy": grow(le["SPY"]) if len(le) else [], "luck": luck, "random": len(lucky) or G.RANDOM // 2, "news": news.summary(),
+    return {"day": s["last_session"] if s else day, "main": main, "dates": list(le["date"]) if len(le) else [], "spy": grow(le["SPY"]) if len(le) else [], "luck": luck, "random": len(lucky) or G.RANDOM // 2, "news": news.summary(), "weekly": weekly.page(trader.parent / "weekly"),
             "families": FAMILY, "bots": bots, "funds": {k: v for k, v in names.items() if k in symbols},
             "past": {k: past[k] for k in ("months", "spy", "spy_year", "spy_fall", "spy_risk", "main", "random")}, "spy_risk": risk(le["SPY"], le["SPY"], []) if len(le) else None}
 

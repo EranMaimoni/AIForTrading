@@ -353,7 +353,7 @@ def follow(vetoes: pd.DataFrame, panel, spy: pd.DataFrame) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------- report
-WHY = {"stop": "סטופ", "target": "יעד רווח", "time": "נגמר הזמן", "rank": "הציון ירד", "delisted": "הפסיקה להיסחר"}
+WHY = {"stop": "סטופ", "target": "יעד רווח", "time": "נגמר הזמן", "rank": "הציון ירד", "delisted": "הפסיקה להיסחר", "idea": "המחקר הוציא אותה"}
 
 
 def pct(x: float, digits: int = 2) -> str:
@@ -457,11 +457,12 @@ def main(argv=None, now: datetime | None = None) -> int:
         (STATE / "REPORT.md").write_text(render(load(STATE / "state.json"), STATE))
         return 0
     if a.command == "today":
-        from . import chart, league, news
+        from . import chart, league, news, weekly
         state, table = load(STATE / "state.json"), league.load(league.STATE / "state.json")
         print(today(state, STATE))
         print("\n" + (league.today(table) if table else "הליגה עוד לא התחילה."))
         print("\n" + news.today())
+        print("\n" + weekly.today())
         picture_file = chart.draw(STATE)
         if picture_file:
             print("chart:", picture_file)
@@ -469,7 +470,7 @@ def main(argv=None, now: datetime | None = None) -> int:
     if a.command == "veto":
         print("cancelled:", veto(a.symbol, a.why, a.source, now))
         return 0
-    from . import journal, league, news           # they are built on this module
+    from . import journal, league, news, weekly   # they are built on this module
     table, last = league.load(league.STATE / "state.json"), last_complete_session(now)
     r = run(now, write=a.command == "run", need_information=table is None or league.due(table, last))
     league.run(r["market"], write=a.command == "run")
@@ -478,6 +479,10 @@ def main(argv=None, now: datetime | None = None) -> int:
             print("journal:", journal.write(r))
         except Exception as e:                       # the ledgers are already saved, and `python -m bot.journal` says what is missing
             print("JOURNAL FAILED, the trades themselves are saved:", repr(e))
+    try:
+        weekly.run(r["market"], write=a.command == "run")
+    except Exception as e:                           # the other books are already saved, and the next run plays the missed sessions
+        print("WEEKLY FAILED, its bots wait for the next run:", repr(e))
     followed = news.follow(r["market"]["panel"])
     if a.command == "run" and len(followed):
         followed.to_csv(news.STATE / "followed.csv", index=False)
