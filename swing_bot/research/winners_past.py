@@ -1,7 +1,8 @@
 """The simulation of the winners bots for the page, 7.2019 to 12.2026, like the other bots: before tax, in state/league/past.json.
 
-    python research/winners_past.py PRICES LISTS     PRICES: dead_ohlcv.parquet, daily prices of companies that no longer trade
+    python research/winners_past.py PRICES LISTS PATHS     PRICES: dead_ohlcv.parquet, daily prices of companies that no longer trade
                                                   LISTS: risk_b.npz of winners_risk_data.py, for the bots with four dates
+                                                  PATHS: the csv that winners_learning.py writes, for the bots that learn
 """
 import contextlib
 import io
@@ -15,7 +16,7 @@ import pandas as pd
 with contextlib.redirect_stdout(io.StringIO()):
     import last_year_winners_tax as W
 from bot import metrics as M
-from bot import winners
+from bot import learners, winners
 from bot.prices import fetch
 import winners_risk as R
 
@@ -80,13 +81,14 @@ bills = fetch("^IRX", "2019-06-25", "2026-12-29")["close"].reindex(t, method="ff
 line = spy[1].loc[t] / spy[0][t[0]] * 5e4
 lg = lambda s: np.log(s).diff().fillna(np.log(s.iloc[0] / 5e4)); S = lg(line); year = lambda r: round(float(100 * (np.exp(r.sum() * 252 / len(r)) - 1)), 1)
 print("SPY here", year(S), "in the file", past["spy_year"][0])
-for name, (n, careful) in winners.BOTS.items():
-    if name in winners.FOUR and len(sys.argv) < 3: continue
+for name, (n, careful) in (winners.BOTS | {k: (0, False) for k in learners.RULES}).items():
+    made = name in winners.FOUR or name in learners.RULES
+    if made and len(sys.argv) < 4: continue
     v, out, returns = 5e4, [line[line.index.year == 2019]], []
     v = out[0].iloc[-1]
     for y in range(2020, 2027):
         d = t[t.year == y]; v0 = v * spy[0][d[0]] / spy[1][spy[1].index < d[0]].iloc[-1]           # the night before the first open, in the index
-        if name in winners.FOUR: break
+        if made: break
         if careful and not W.above[y - 1]:
             s = v0 * spy[1][d] / spy[0][d[0]]
         elif name in PLAN:
@@ -98,12 +100,12 @@ for name, (n, careful) in winners.BOTS.items():
             part = [(v0 / n - 2.5) * 0.9995 * P[k][1].reindex(d).ffill() / P[k][0][d[0]] for k in W.TOP5[y - 1][:n]]
             returns += [100 * (x.iloc[-1] * 0.9995 / (v0 / n) - 1) for x in part]; s = sum(part); s.iloc[-1] = s.iloc[-1] * 0.9995 - 2.5 * n
         out.append(s); v = s.iloc[-1]
-    if name in winners.FOUR:
-        f = four_dates(*{"top3_four_200": ("year",), "top3_calm": ("year", "target")}.get(name, ())).reindex(t); f = f.fillna((spy[1] / spy[1].shift())[t]); e = 5e4 * f.cumprod(); returns = [0.0]
+    if made:
+        f = pd.read_csv(sys.argv[3], index_col=0, parse_dates=True)[name] if name in learners.RULES else four_dates(*{"top3_four_200": ("year",), "top3_calm": ("year", "target")}.get(name, ())); f = f.reindex(t); f = f.fillna((spy[1] / spy[1].shift())[t]); e = 5e4 * f.cumprod(); returns = [0.0]
     else:
         e = pd.concat(out)
     L = lg(e); g = (L - S).groupby(np.arange(len(L)) // 5).sum()
-    past["bots"][name] = {"year": [year(L), year(L[:"2022"]), year(L["2023":])], "fall": round(float(100 * (e / e.cummax() - 1).min())), "t": round(float(g.mean() / g.std() * len(g) ** 0.5), 2), "trades": 0 if name in winners.FOUR else len(returns), "mean": round(float(np.mean(returns)), 2),
+    past["bots"][name] = {"year": [year(L), year(L[:"2022"]), year(L["2023":])], "fall": round(float(100 * (e / e.cummax() - 1).min())), "t": round(float(g.mean() / g.std() * len(g) ** 0.5), 2), "trades": 0 if made else len(returns), "mean": round(float(np.mean(returns)), 2),
                           "curve": [round(float(100 * (x / 5e4 - 1)), 1) for x in e.groupby(e.index.to_period("M")).last()]} | {q: x for q, x in M.measures(e, line, 5e4, bills).items() if q != "days"} | M.trades(returns)
     print(name, {k: x for k, x in past["bots"][name].items() if k != "curve"}, len(past["bots"][name]["curve"]), len(past["months"]))
 path.write_text(json.dumps(past, separators=(",", ":")))

@@ -21,7 +21,7 @@ from . import journal as J
 from . import league as G
 from . import rules
 from . import trader as T
-from . import winners
+from . import learners, winners
 
 STATE = T.ROOT / "state" / "lessons"
 AHEAD, LEAST_BOTS, LEAST_RIPE = (5, 20), 6, 3
@@ -46,7 +46,7 @@ def features() -> dict[str, set[str]]:
     """{parameter: the bots that use it}. The winners bots are left out: their lists of the past were made in hindsight."""
     books, out = G.new_books(0), {}
     for k in G.strategies(books):
-        if k not in winners.BOTS:
+        if k not in winners.BOTS and k not in learners.RULES:
             e = rules.explain(k, books[k].rules)
             term = k.partition("-")[2]
             for u in [*e["uses"], *([{"short": "החזקה קצרה", "medium": "החזקה בינונית", "long": "החזקה ארוכה"}[term]] if term in G.TERMS else [])]:
@@ -77,7 +77,7 @@ def ripe(league: Path, days: list[str]) -> tuple[set[str], dict]:
 
 def compare(r: pd.DataFrame, year: int) -> dict[str, tuple[float, float]]:
     """{parameter: (bots with it less bots without it, percent a year; t)} from a table of returns, a row per day or month."""
-    out, every = {}, [k for k in r if k != "SPY" and k not in winners.BOTS]
+    out, every = {}, [k for k in r if k != "SPY" and k not in winners.BOTS and k not in learners.RULES]
     for u, bots in features().items():
         have, lack = [k for k in every if k in bots], [k for k in every if k not in bots]
         if min(len(have), len(lack)) >= LEAST_RIPE:

@@ -1,4 +1,4 @@
-"""85 paper bots with different strategies, and seventy that choose at random (protocols 24, 25 and 31).
+"""89 paper bots with different strategies, and seventy that choose at random (protocols 24, 25 and 31).
 
 Every bot has its own 50,000 dollars, pays 2.5 dollars an order and keeps idle money in SPY. `python -m bot.trader run`
 plays the league every night on the prices it has already downloaded; `python -m bot.league report` rewrites the table.
@@ -16,7 +16,7 @@ import pandas as pd
 
 from . import ideas as N
 from . import trader as T
-from . import winners
+from . import learners, winners
 from .broker import Order, Rules
 from .indicators import cost_per_side
 from .prices import fetch, load_panel
@@ -60,6 +60,7 @@ IDEAS = {
     "top5": "חמש המנצחות", "top5_200": "חמש המנצחות, מעל ממוצע 200", "top3": "שלוש המנצחות", "top1": "המנצחת", "top1_200": "המנצחת, מעל ממוצע 200", "top3_200": "שלוש המנצחות, מעל ממוצע 200", "top3_own": "שלוש המנצחות, יוצא וחוזר",
     "top1_own": "המנצחת, יוצא וחוזר", "top3_half": "שלוש המנצחות, חצי סנופי", "top3_gold": 'שלוש המנצחות, זהב ואג"ח', "top3_target": "שלוש המנצחות, לפי תנודתיות", "top3_bear": 'שלוש המנצחות, אג"ח בשוק יורד', "top3_four": "שלוש המנצחות, 4 תאריכים",
     "top3_four_200": "שלוש המנצחות, 4 תאריכים, מעל ממוצע 200", "top3_calm": "שלוש המנצחות, המאוזן",
+    "learn_best": "לומד: השיטה המובילה", "learn_three": "לומד: שלוש המובילות", "learn_parts": "לומד: בונה שילוב", "learn_none": "ביקורת: כל השיטות, בלי ללמוד",
 }
 
 
@@ -78,7 +79,7 @@ def new_books(random: int = RANDOM) -> dict[str, T.Sleeve]:
     b |= {k: Rules(*v[0], T.COMMISSION) for k, v in N.PLANS.items()} | {k: Rules(*v, T.COMMISSION) for k, v in N.SCORES.items()}
     for k in range(random // 2):                             # twins: the same draw and exits, and only `informed` gets news (protocol 27)
         b |= {f"random-{k:02d}": rules(SLOTS, list(TERMS)[k % 3]), f"informed-{k:02d}": rules(SLOTS, list(TERMS)[k % 3])}
-    b |= {k: Rules(n, 0, 0, 0, 0, T.COMMISSION) for k, (n, _) in winners.BOTS.items()}        # last: they joined later
+    b |= {k: Rules(n, 0, 0, 0, 0, T.COMMISSION) for k, (n, _) in winners.BOTS.items()} | {k: Rules(n, 0, 0, 0, 0, T.COMMISSION) for k, n in learners.PLACES.items()}        # last: they joined later
     return {k: T.Sleeve(k, CAPITAL, r) for k, r in b.items()}
 
 
@@ -131,7 +132,7 @@ def decide(books: dict[str, T.Sleeve], x: pd.DataFrame, parts: pd.DataFrame | No
     good = set(memo.get("good", ()))
     for k, b in books.items():
         way, _, term = k.partition("-")
-        if way in winners.BOTS:
+        if way in winners.BOTS or way in learners.RULES:
             continue                                         # once a year: `decide_year`
         if way in IDEAS:
             if more is not None:
@@ -212,16 +213,24 @@ def decide_month(books: dict[str, T.Sleeve], x: pd.DataFrame, entry: str, stamp:
     memo["winners_month"] = entry[:7]
 
 
-def decide_plans(books: dict[str, T.Sleeve], x: pd.DataFrame, entry: str, stamp: str, memo: dict, log: dict | None = None) -> None:
-    """The bots of winners.PLANS, once a month. What keeps its share is left to run; what changes it is sold and bought again at the same open. In January all start even."""
+def decide_plans(books: dict[str, T.Sleeve], x: pd.DataFrame, entry: str, stamp: str, memo: dict, log: dict | None = None, scores: dict | None = None) -> None:
+    """The bots of winners.PLANS and learners.RULES, once a month. What keeps its share is left to run; what changes it is sold and bought again at the same open. In January all start even."""
     day, done = date.fromisoformat(entry), memo.setdefault("plans", {})
     markets = memo.setdefault("markets", {})
     markets.setdefault(winners.quarters(day)[-1], bool(x["above200"]["SPY"]))       # the first night after the quarter, also when its list is late
-    for k in (k for k in winners.PLANS if k in books):
-        key, old = winners.key(k, day), done.get(k, {"key": "", "weights": {}})
+    for k in (k for k in (*winners.PLANS, *learners.RULES) if k in books):
+        learns, key = k in learners.RULES, learners.key(day) if k in learners.RULES else winners.key(k, day)
+        old = done.get(k, {"key": "", "weights": {}})
         if key is None or key == old["key"]:
             continue
-        b, (want, unknown), new_year, kept = books[k], winners.plan(k, day, x, markets), old["key"][:4] != entry[:4], {}
+        if learns:
+            years = memo.setdefault("learned", {}).setdefault(k, {})
+            if entry[:4] not in years:
+                if scores is None:
+                    continue                                                        # the three years are not complete: it waits
+                years[entry[:4]] = [[m if isinstance(m, str) else list(m), round(w, 4)] for m, w in learners.choose(learners.RULES[k], scores).items()]
+            lists = {q for v in winners.quarters(day) for q in winners.three(v) or ()}
+        b, (want, unknown), new_year, kept = books[k], learners.plan(years[entry[:4]], day, x, markets) if learns else winners.plan(k, day, x, markets), old["key"][:4] != entry[:4], {}
         for p in b.positions:
             w, was = want.get(p.symbol, 0.0), old["weights"].get(p.symbol, 0.0)
             if p.exit_reason:
@@ -229,7 +238,7 @@ def decide_plans(books: dict[str, T.Sleeve], x: pd.DataFrame, entry: str, stamp:
             if p.symbol in unknown or w and not new_year and abs(w - was) <= winners.STEP:
                 kept[p.symbol] = was
             else:
-                p.exit_reason = "resize" if w else "market" if k == "top3_bear" and ("IEF" in want or p.symbol == "IEF") else "average" if p.symbol in dict(winners.listed(k, day, markets)) else "rank"
+                p.exit_reason = "resize" if w else "market" if k == "top3_bear" and ("IEF" in want or p.symbol == "IEF") else "average" if (p.symbol in lists and not x["above200"][p.symbol] if learns else p.symbol in dict(winners.listed(k, day, markets))) else "rank"
         cost = cost_per_side(x["money"], T.TIERS)
         for q, w in want.items():
             if q not in kept and q in x.index and x["atr"][q] > 0:
@@ -375,9 +384,10 @@ def run(market: dict, folder: Path = STATE, write: bool = True) -> dict:
     if market["on_time"]:
         decide_year(books, market["picture"], market["entry"], market["stamp"], s["memo"], log)
         decide_month(books, market["picture"], market["entry"], market["stamp"], s["memo"], log)
-        if any(winners.key(k, date.fromisoformat(market["entry"])) not in (None, s["memo"].get("plans", {}).get(k, {}).get("key")) for k in winners.PLANS):
+        opens = date.fromisoformat(market["entry"])
+        if any((learners.key(opens) if k in learners.RULES else winners.key(k, opens)) not in (None, s["memo"].get("plans", {}).get(k, {}).get("key")) for k in (*winners.PLANS, *learners.RULES)):
             both = pd.concat([market["picture"], T.picture(funds)])      # with the bond and gold funds
-            decide_plans(books, both[~both.index.duplicated()], market["entry"], market["stamp"], s["memo"], log)
+            decide_plans(books, both[~both.index.duplicated()], market["entry"], market["stamp"], s["memo"], log, learners.scores(folder, rows, opens.year))
     s["note"] = winners.warning(s["memo"], date.fromisoformat(market["entry"]))
     if daily or weekly:
         vix = fetch(N.VIX, str(last - timedelta(days=30)), str(last))
@@ -419,7 +429,7 @@ def table(e: pd.DataFrame) -> pd.DataFrame:
 
 
 def render(s: dict, folder: Path) -> str:
-    L = ["# הליגה: 83 בוטים על הנייר", "", f"לכל בוט {CAPITAL:,.0f}$ ואסטרטגיה אחרת. 35 בוטים נוספים בוחרים באקראי, כדי לדעת כמה טוב נראה המזל, ולכל אחד מהם תאום שמגריל אותן מניות ומקבל גם חדשות. התחילה בפתיחה של {s.get('first', s['started'])}. הכללים בפרוטוקולים 24-27 ו-31, ב-[`PROTOCOL.md`](../../PROTOCOL.md).", ""]
+    L = [f"# הליגה: {len(strategies(s['books']))} בוטים על הנייר", "", f"לכל בוט {CAPITAL:,.0f}$ ואסטרטגיה אחרת. 35 בוטים נוספים בוחרים באקראי, כדי לדעת כמה טוב נראה המזל, ולכל אחד מהם תאום שמגריל אותן מניות ומקבל גם חדשות. התחילה בפתיחה של {s.get('first', s['started'])}. הכללים בפרוטוקולים 24-27 ו-31, ב-[`PROTOCOL.md`](../../PROTOCOL.md).", ""]
     if not (folder / "equity.csv").exists():
         return "\n".join(L + ["עדיין אין תוצאות.", ""])
     e = pd.read_csv(folder / "equity.csv", index_col="date")
@@ -439,7 +449,7 @@ def render(s: dict, folder: Path) -> str:
 def today(s: dict, folder: Path = STATE) -> str:
     """Two lines for the daily message."""
     if not (folder / "equity.csv").exists():
-        return "**הליגה:** 85 הבוטים מתחילים ביום המסחר הבא."
+        return "**הליגה:** 89 הבוטים מתחילים ביום המסחר הבא."
     q = table(pd.read_csv(folder / "equity.csv", index_col="date"))
     mine, luck = q.loc[[k for k in q.index if k in strategies(s["books"])]], q.loc[[k for k in q.index if k.startswith("random-")]]
     best = ", ".join(f"{label(k)} {T.pct(z.total, 1)}" for k, z in mine.head(3).iterrows())

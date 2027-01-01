@@ -10,7 +10,7 @@ state/journal/
     sells.csv    a closed trade: the reason in words, levels, result, the index in the same days, best and worst moment
     facts.csv    the numbers of a stock at the close of a decision: one row for all the bots that used it
     market.csv   the state of the market on that day
-Covered: the main bot, the 85 strategies, and random-NN as the yardstick. Their twins differ only by news (state/news).
+Covered: the main bot, the 89 strategies, and random-NN as the yardstick. Their twins differ only by news (state/news).
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ import pandas as pd
 from . import ideas as N
 from . import league as G
 from . import trader as T
-from . import winners
+from . import learners, winners
 from .company import SIGNALS
 
 STATE = T.ROOT / "state" / "journal"
@@ -113,8 +113,12 @@ def label(bot: str) -> str:
     return T.SLEEVES[bot]["label"] if bot in T.SLEEVES else G.label(bot)
 
 
-def why_buy(bot: str, symbol: str, place, of, f: dict, m: dict) -> str:
+def why_buy(bot: str, symbol: str, place, of, f: dict, m: dict, learned: dict | None = None) -> str:
     way = bot.partition("-")[0]
+    if bot in learners.RULES:
+        year, chosen = max((learned or {}).get(bot, {}).items(), default=("", []))
+        found = [f"מקום {list(v).index(symbol) + 1} ברשימה של {q}, {v[symbol]:+.0f}% בשנה" for q, v in [*((f"סוף {y}", v) for y, v in sorted(winners.LISTS.items(), reverse=True)), *sorted(winners.QUARTERS.items(), reverse=True)] if symbol in list(v)[:3]]
+        return ("עשר השיטות, בלי לבחור" if bot == "learn_none" else f"הבחירה ל-{year} לפי 3 שנים: {learners.words(chosen, G.label)}") + (f". {found[0]}" if found else ". קרן שהשיטה מחזיקה")
     if way == "random":
         return "הגרלה" + (f", מקום {place}" if place else "")
     if bot in winners.PLANS and symbol in ("IEF", "GLD"):
@@ -157,6 +161,8 @@ def why_sell(t: dict, place=None, of=None) -> str:
         return "S&P 500 חזר מעל ממוצע 200 יום, והכסף חוזר למניות" if t["symbol"] == "IEF" else "S&P 500 סגר את החודש מתחת לממוצע 200 יום, והכול עובר לאג\"ח"
     if t["reason"] == "average":
         return "סגרה את החודש מתחת לממוצע 200 יום של עצמה. אם תחזור מעליו בסוף חודש, תיקנה שוב"
+    if bot in learners.RULES:
+        return "הבחירה, הרשימה או מצב השוק השתנו, והיא כבר לא חלק מהשילוב"
     if bot in winners.BOTS:
         return "נגמרה השנה, והיא לא ברשימה החדשה"
     if way in N.PLANS:
@@ -229,10 +235,10 @@ def write(r: dict, folder: Path = STATE) -> str:
         old = read("facts", folder).dropna(subset=["company"]).drop_duplicates("symbol", keep="last").set_index("symbol")
         for k in ("company", *SIGNALS):
             f[k] = old[k].reindex(f.index)
-    buys = []
+    buys, learned = [], lg["state"]["memo"].get("learned") if lg else None
     for k, o in orders:
         n, of = place(ranking(k), o.symbol)
-        buys.append({"bot": k, "symbol": o.symbol, "at": last, "entry": entry, "place": n, "of": of, "written": r.get("written", "live"), "why": why_buy(k, o.symbol, n, of, f.loc[o.symbol].to_dict(), m)})
+        buys.append({"bot": k, "symbol": o.symbol, "at": last, "entry": entry, "place": n, "of": of, "written": r.get("written", "live"), "why": why_buy(k, o.symbol, n, of, f.loc[o.symbol].to_dict(), m, learned)})
     exits = [dict(zip(EXITS, (k, p.symbol, last, p.exit_reason, *place(ranking(k, True), p.symbol)))) for k, p in marked]
     before, sells = read("exits", folder), []
     first = table_of_atr(folder)

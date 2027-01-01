@@ -11,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import league as G
-from . import journal, metrics, news, weekly
+from . import journal, learners, metrics, news, weekly
 from . import trader as T
 from .rules import explain, exits
 
@@ -65,6 +65,8 @@ def build(trader: Path = T.STATE, league: Path = G.STATE) -> dict:
     for k in G.strategies(books):
         b = books[k]
         bots.append({"id": k, "name": G.label(k), "family": family(k), **explain(k, b.rules), "live": grow(le[k]) if len(le) else [], **account(b, lt, why), "risk": risk(le[k], le["SPY"], lt[lt["book"] == k] if len(lt) else lt) if len(le) else None, "past": past["bots"][k]})
+        if k in learners.RULES and s:
+            bots[-1]["now"] = learners.words(max(s["memo"].get("learned", {}).get(k, {}).items(), default=("", []))[1], G.label)
     lucky = [k for k in le if k.startswith("random-")]
     luck = {"best": grow(le[lucky].max(axis=1)), "middle": grow(le[lucky].median(axis=1))} if len(le) else {"best": [], "middle": []}
     symbols = {x[0] for b in bots for x in b["held"]} | {x[0] for b in bots for x in b["wait"]} | {p.symbol for _, p in held}
