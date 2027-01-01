@@ -40,7 +40,7 @@ class Set:
 orders = [0.0]                                                                     # sales and purchases inside the year, per list, of the last play with `own`
 
 
-def play(d: Set, pick, size=1.0, stop=0.0, trail=0.0, own=False, target=0.0, steps=1, half=False, inverse=False, every="month", room=0.0, market=False):
+def play(d: Set, pick, size=1.0, stop=0.0, trail=0.0, own=False, target=0.0, steps=1, half=False, inverse=False, every="month", room=0.0, market=False, both=False):
     """Daily growth of every cohort, [cohort, hold]: day 1 from the open of the purchase, the last day to the open of the sale."""
     n, k = pick.shape
     c, o, vol, mean = (np.take_along_axis(a[:, 252:], pick[:, None, :], 2) for a in (d.c, d.o, d.vol, d.mean200))
@@ -50,8 +50,10 @@ def play(d: Set, pick, size=1.0, stop=0.0, trail=0.0, own=False, target=0.0, ste
     full = share * size
     inside = full / steps if steps > 1 else full.copy()
     if target: inside = full * np.minimum(1, target / vol[:, 0])
+    if target and own: inside = np.where(c[:, 0] > mean[:, 0], inside, 0)
     if market: mean = np.where(d.up[:, :, None], 0.0, np.inf) * np.ones((1, 1, k))      # the average of the index speaks for every stock
-    if own: inside = np.where(c[:, 0] > mean[:, 0], full, 0)
+    if both: mean = np.where(d.up[:, :, None], mean, np.inf)
+    if own and not target: inside = np.where(c[:, 0] > mean[:, 0], full, 0)
     want, out = inside.copy(), np.zeros((n, k), bool)
     stock, index = want * (1 - COST), 1 - want.sum(1)                              # worth, bought at the open of day 1
     entry, peak, halved, v = o[:, 1], o[:, 1].copy(), np.zeros((n, k), bool), np.ones(n)
@@ -76,7 +78,8 @@ def play(d: Set, pick, size=1.0, stop=0.0, trail=0.0, own=False, target=0.0, ste
             want = np.where(up, (stock / total[:, None]) / 2, want); mark |= up; change = True
         if target or own or steps > 1:
             m = ({"month": d.month, "week": d.week, "day": d.always}[every])[:, t][:, None] & ~out
-            if target: new = full * np.minimum(1, target / vol[:, t])
+            if target and own: new = np.where(c[:, t] > mean[:, t], full * np.minimum(1, target / vol[:, t]), 0)
+            elif target: new = full * np.minimum(1, target / vol[:, t])
             elif own:
                 inside_now = stock > 0; above = np.where(inside_now, c[:, t] > mean[:, t] * (1 - room), c[:, t] > mean[:, t] * (1 + room))
                 new = np.where(above, np.where(inside_now, stock / total[:, None], full), 0); m = m & (above != inside_now); orders[0] += (m.sum() / n)
