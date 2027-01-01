@@ -423,7 +423,7 @@ def today(state: dict, folder: Path) -> str:
         sold = tr[tr["exit"] == day] if len(tr) else tr
         done = [f"| קנייה | {name(p.symbol)} | {SLEEVES[k]['label']} | {p.entry_price:,.2f}$ | {p.shares * p.entry_price:,.0f}$ | |" for k, p in held if p.entry_session == day]
         done += [f"| קנייה | {name(t.symbol)} | {SLEEVES[t.book]['label']} | {float(t.entry_price):,.2f}$ | {float(t.shares) * float(t.entry_price):,.0f}$ | |" for t in sold.itertuples() if t.entry == day]
-        done += [f"| מכירה, {WHY[t.reason]} | {name(t.symbol)} | {SLEEVES[t.book]['label']} | {float(t.exit_price):,.2f}$ | {float(t.shares) * float(t.exit_price):,.0f}$ | {pct(float(t.return_pct), 1)}, {float(t.pnl):+,.0f}$ |" for t in sold.itertuples()]
+        done += [f"| מכירה, {WHY[t.reason]} | {name(t.symbol)} | {SLEEVES[t.book]['label']} | {float(t.exit_price):,.2f}$ | {float(t.shares) * float(t.exit_price):,.0f}$ | {pct(float(t.return_pct), 1)}, \u200e{float(t.pnl):+,.0f}$ |" for t in sold.itertuples()]
         L += ["| פעולה | מניה | סוג | מחיר | סכום | תוצאה |", "|---|---|---|---|---|---|"] + done if done else ["לא בוצעו עסקאות."]
         from . import journal
         bought, out = journal.reasons(folder.parent / "journal")
@@ -435,7 +435,7 @@ def today(state: dict, folder: Path) -> str:
         L += ["", "**מול S&P 500**", "", "| | היום | מההתחלה | שווי |", "|---|---|---|---|",
               f"| **הבוט** | {pct(x.trader_day_pct)} | {pct(100 * (total / CAPITAL - 1))} | {total:,.0f}$ |",
               f"| S&P 500 | {pct(x.spy_day_pct)} | {pct(100 * (state['spy'] / CAPITAL - 1))} | {state['spy']:,.0f}$ |",
-              f"| **הפרש** | {pct(x.trader_day_pct - x.spy_day_pct)} | {pct(100 * (total - state['spy']) / CAPITAL)} | {total - state['spy']:+,.0f}$ |", "",
+              f"| **הפרש** | {pct(x.trader_day_pct - x.spy_day_pct)} | {pct(100 * (total - state['spy']) / CAPITAL)} | \u200e{total - state['spy']:+,.0f}$ |", "",
               f"הבוט ניצח ב-{int((e['trader_day_pct'] > e['spy_day_pct']).sum())} מ-{len(e)} ימים.", "", risk_line(e, state.get("bills", 0.0)), ""]
     wait = [f"{name(o.symbol)} {SLEEVES[k]['label']}" for k, b in books.items() for o in b.orders]
     for title, items in (("יימכרו בפתיחה הבאה", [p.symbol for _, p in held if p.exit_reason]), ("ייקנו בפתיחה הבאה", wait)):

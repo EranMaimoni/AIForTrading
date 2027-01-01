@@ -48,7 +48,7 @@ def draw(folder: Path, note: str = "") -> Path | None:
     gap = bot[-1] - spy[-1]
     title = "הבוט והמדד צמודים" if abs(gap) < 0.05 else f"הבוט {'מוביל' if gap > 0 else 'מפגר'} ב-{abs(gap):.2f}% {'על' if gap > 0 else 'אחרי'} S&P 500"
     fig.text(0.98, 0.95, title, ha="right", va="top", fontsize=14, color=INK, weight="bold")
-    fig.text(0.98, 0.875, note or f"תשואה מצטברת מההתחלה, חשבון נייר, {len(e)} ימי מסחר", ha="right", va="top", fontsize=9.5, color=MUTED)
+    fig.text(0.98, 0.875, note or f"תשואה מצטברת מההתחלה, חשבון נייר, {'יום מסחר אחד' if len(e) == 1 else f'{len(e)} ימי מסחר'}", ha="right", va="top", fontsize=9.5, color=MUTED)
     fig.subplots_adjust(left=0.08, right=0.83, top=0.79, bottom=0.09)
     out = folder / "chart.png"
     fig.savefig(out, facecolor="white")
