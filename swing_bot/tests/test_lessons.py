@@ -19,8 +19,8 @@ def test_a_parameter_is_the_bots_with_it_less_the_bots_without_it():
 
 
 def test_luck_is_called_noise_and_the_live_record_wins_in_the_end():
-    assert L.trust((1.0, 1.5), None, 5) == "רעש" and L.trust((1.0, 2.5), None, 5) == "רמז" and L.trust((1.0, 4.0), (-1.0, -0.5), 10) == "חזק בסימולציה"
-    assert L.trust((1.0, 4.0), (-1.0, -0.5), 80) == "נסתר בזמן אמת" and L.trust(None, (1.0, 3.5), 80) == "חזק" and L.trust(None, (1.0, 3.5), 30) == "רעש"
+    assert L.trust((1.0, 1.5), None) == "רעש" and L.trust((1.0, 2.5), None) == "רמז" and L.trust((1.0, 4.0), None) == "חזק בסימולציה"
+    assert L.trust((1.0, 4.0), (-1.0, -0.5)) == "נסתר בזמן אמת" and L.trust(None, (1.0, 3.5)) == "חזק"
 
 
 def test_every_wanted_stock_is_followed_from_the_next_open(tmp_path):
@@ -41,3 +41,13 @@ def test_every_wanted_stock_is_followed_from_the_next_open(tmp_path):
 def test_the_report_of_the_real_league():
     s = L.summary()
     assert "החזקה קצרה" in L.text(s) and json.dumps(s)
+
+
+def test_a_bot_teaches_only_after_a_quarter_half_a_year_or_a_year(tmp_path):
+    (tmp_path / "state.json").write_text(json.dumps({"joined": {"dip-short": "2027-02-01"}}))
+    days = [str(d.date()) for d in pd.bdate_range("2027-01-04", periods=252)]
+    (few, a), (half, b), (year, c) = (L.ripe(tmp_path, days[:n]) for n in (62, 126, 252))
+    assert not few and a["short"][0] == 0 and a["short"][2] == 63 - sum(d > "2027-02-01" for d in days[:62])
+    assert {"dip-medium", "funds", "dip-short", "payday"} <= half and not half & {"dip-long", "january", "fear", "top1"}
+    assert {"dip-long", "january", "fear", "top1"} <= year and c["long"][0] == c["long"][1]
+    assert sum(v[1] for v in a.values()) == 76 and "dip-short" not in L.ripe(tmp_path, days[:70])[0]

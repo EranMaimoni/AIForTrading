@@ -3,7 +3,7 @@
     python -m bot.lessons        the lessons of today, with how much each of them can be trusted
 
 Three sources. (1) Bots that use a parameter against bots that do not: in the simulation of 2019-2026, month by month, and live, day by
-day. (2) Every stock that any bot wanted: what happened 5 and 20 sessions later when a condition held and when it did not, whatever
+day, and only bots that have run long enough (RIPE). (2) Every stock that any bot wanted: what happened 5 and 20 sessions later when a condition held and when it did not, whatever
 the bot did with it. state/lessons/after.csv, filled every night. (3) The weekly bots against their twins.
 A day, and not a bot or a stock, is one observation, because on one day they all move together.
 """
@@ -24,7 +24,9 @@ from . import trader as T
 from . import winners
 
 STATE = T.ROOT / "state" / "lessons"
-AHEAD, LEAST_DAYS, LEAST_BOTS = (5, 20), 60, 6
+AHEAD, LEAST_BOTS, LEAST_RIPE = (5, 20), 6, 3
+# Sessions on the account before the live result of a bot counts: a quarter, half a year, a year, by how long it keeps a stock.
+RIPE = {"short": 63, "medium": 126, "long": 252}
 STRONG = 3.0                                  # many parameters are compared at once, so t of 2 is expected by luck alone
 # name: (in words, the test on journal.facts); weekly.CONDITIONS are the same tests on the picture of the night
 CONDITIONS = {
@@ -52,12 +54,33 @@ def features() -> dict[str, set[str]]:
     return {u: b for u, b in out.items() if len(b) >= LEAST_BOTS}
 
 
+def length(bot: str, r) -> str:
+    """short, medium or long. A bot that acts once in a year, or without a limit of time, needs the longest."""
+    when = rules.explain(bot, r)["when"]
+    return "long" if when == "פעם בשנה" or not 0 < r.max_sessions <= 63 else "short" if r.max_sessions <= 21 else "medium"
+
+
+def ripe(league: Path, days: list[str]) -> tuple[set[str], dict]:
+    """The bots whose live result may teach, and for every length: (how many are ready, how many there are, sessions still to go)."""
+    f, books, ready, out = league / "state.json", G.new_books(0), set(), {}
+    joined = json.loads(f.read_text()).get("joined", {}) if f.exists() else {}
+    for k in G.strategies(books):
+        n, age = length(k, books[k].rules), sum(d > joined.get(k, "") for d in days)
+        v = out.setdefault(n, [0, 0, 0])
+        v[1] += 1
+        if age >= RIPE[n]:
+            ready.add(k)
+            v[0] += 1
+        v[2] = max(v[2], RIPE[n] - age)
+    return ready, {n: out[n] for n in RIPE}
+
+
 def compare(r: pd.DataFrame, year: int) -> dict[str, tuple[float, float]]:
     """{parameter: (bots with it less bots without it, percent a year; t)} from a table of returns, a row per day or month."""
     out, every = {}, [k for k in r if k != "SPY" and k not in winners.BOTS]
     for u, bots in features().items():
         have, lack = [k for k in every if k in bots], [k for k in every if k not in bots]
-        if have and lack:
+        if min(len(have), len(lack)) >= LEAST_RIPE:
             d = r[have].mean(axis=1) - r[lack].mean(axis=1)
             out[u] = round(100 * year * float(d.mean()), 1), round(t_of(d), 1)
     return out
@@ -126,33 +149,36 @@ def conditions(facts: Path = J.STATE, folder: Path = STATE) -> dict[str, dict]:
     return out
 
 
-def trust(past: tuple | None, now: tuple | None, days: int) -> str:
-    if now and days >= LEAST_DAYS and abs(now[1]) >= STRONG:
+def trust(past: tuple | None, now: tuple | None) -> str:
+    """`now` is None until enough of the bots are ripe."""
+    if now and abs(now[1]) >= STRONG:
         return "חזק"
     if past and abs(past[1]) >= STRONG:
-        return "חזק בסימולציה" if days < LEAST_DAYS or now and now[0] * past[0] > 0 else "נסתר בזמן אמת"
+        return "חזק בסימולציה" if now is None or now[0] * past[0] > 0 else "נסתר בזמן אמת"
     return "רמז" if past and abs(past[1]) >= 2 else "רעש"
 
 
 def summary(league: Path = G.STATE, facts: Path = J.STATE, folder: Path = STATE, weekly: Path | None = None) -> dict:
     from . import weekly as W
     r = live(league)
-    past, now = compare(simulated(league), 12), compare(r, 252) if len(r) > 1 else {}
-    rows = [{"name": u, "bots": len(b), "past": past.get(u), "live": now.get(u), "trust": trust(past.get(u), now.get(u), len(r))} for u, b in features().items()]
+    ready, wait = ripe(league, list(r.index))
+    past, now = compare(simulated(league), 12), compare(r[[k for k in r if k in ready]], 252) if ready else {}
+    rows = [{"name": u, "bots": len(b), "past": past.get(u), "live": now.get(u), "trust": trust(past.get(u), now.get(u))} for u, b in features().items()]
     s = W.load(weekly or W.STATE)
-    return {"days": len(r), "rows": sorted(rows, key=lambda z: -abs((z["past"] or (0, 0))[1])), "conditions": {k: {"name": CONDITIONS[k][0], **{str(n): v for n, v in d.items()}} for k, d in conditions(facts, folder).items()},
-            "weekly": [[k, round(100 * (v["bot"].equity / v["twin"].equity - 1), 2), round(100 * (v["bot"].equity / v["spy"] - 1), 2)] for k, v in s.items() if v["last"] >= v["start"]]}
+    return {"days": len(r), "ripe": wait, "rows": sorted(rows, key=lambda z: -abs((z["past"] or (0, 0))[1])), "conditions": {k: {"name": CONDITIONS[k][0], **{str(n): v for n, v in d.items()}} for k, d in conditions(facts, folder).items()},
+            "weekly": [[k, round(100 * (v["bot"].equity / v["twin"].equity - 1), 2), round(100 * (v["bot"].equity / v["spy"] - 1), 2)] for k, v in s.items() if v["last"] >= str((pd.Timestamp(v["start"]) + pd.DateOffset(months=6)).date())]}
 
 
 def text(s: dict) -> str:
     n, two = s["days"], lambda v, unit: f"{v[0]:+.1f}% {unit}, t {v[1]:+.1f}" if v else "-"
-    out = [f"# מה הליגה לימדה, אחרי {n} ימי מסחר", "", f"חזק = t של {STRONG:.0f} ומעלה. רעש = לא לומדים מזה כלום. עד {LEAST_DAYS} ימים בזמן אמת קובעת הסימולציה.", "",
+    out = [f"# מה הליגה לימדה, אחרי {n} ימי מסחר", "", f"חזק = t של {STRONG:.0f} ומעלה. רעש = לא לומדים מזה כלום. בוט נכנס ללקחים רק אחרי רבעון (החזקה קצרה), חצי שנה (בינונית) או שנה (ארוכה או נדירה). עד אז קובעת הסימולציה.", "",
+           *[f"- {name}: {s['ripe'][k][0]} מתוך {s['ripe'][k][1]} בשלים" + (f", עוד {s['ripe'][k][2]} ימי מסחר" if s["ripe"][k][2] > 0 else "") for k, name in (("short", "קצרים"), ("medium", "בינוניים"), ("long", "ארוכים"))], "",
            "| בוטים עם הפרמטר, מול בוטים בלעדיו | כמה | סימולציה 2019-2026 | בזמן אמת | אמון |", "|---|---|---|---|---|"]
-    out += [f"| {r['name']} | {r['bots']} | {two(r['past'], 'לשנה')} | {two(r['live'], 'לשנה') if n >= 20 else 'מוקדם'} | {r['trust']} |" for r in s["rows"]]
+    out += [f"| {r['name']} | {r['bots']} | {two(r['past'], 'לשנה')} | {two(r['live'], 'לשנה') if r['live'] else 'מוקדם'} | {r['trust']} |" for r in s["rows"]]
     out += ["", "| מניה שבוט כלשהו רצה, כשהתנאי התקיים מול כשלא | אחרי 5 ימים | אחרי 20 ימים | לילות |", "|---|---|---|---|"]
-    out += [f"| {c['name']} | {two(c.get('5'), 'מול המדד')} | {two(c.get('20'), 'מול המדד')} | {c['5'][2] if '5' in c else 0} |" for c in s["conditions"].values()] or ["| עוד אין, צריך 5 ימי מסחר אחרי ההחלטה הראשונה | | | |"]
+    out += [f"| {c['name']} | {two(c.get('5'), 'מול המדד')} | {two(c.get('20'), 'מול המדד')} | {c['5'][2] if '5' in c else 0}{'' if '5' in c and c['5'][2] >= RIPE['short'] else ', מוקדם'} |" for c in s["conditions"].values()] or ["| עוד אין, צריך 5 ימי מסחר אחרי ההחלטה הראשונה | | | |"]
     if s["weekly"]:
-        out += ["", "| בוט שבועי | מול התאום | מול המדד |", "|---|---|---|"] + [f"| {k} | {a:+.2f}% | {b:+.2f}% |" for k, a, b in s["weekly"]]
+        out += ["", "| בוט שבועי, אחרי חצי שנה לפחות | מול התאום | מול המדד |", "|---|---|---|"] + [f"| {k} | {a:+.2f}% | {b:+.2f}% |" for k, a, b in s["weekly"]]
     return "\n".join(out) + "\n"
 
 

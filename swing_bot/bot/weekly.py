@@ -376,7 +376,7 @@ def page(folder: Path = STATE) -> dict:
                      "closed": [[t.symbol, t.entry, t.exit, round(float(t.return_pct), 1), T.WHY[t.reason], why.get((t.symbol, t.entry), ""), ""] for t in gone.head(15).itertuples()], "count": len(gone), "won": int((gone["return_pct"].astype(float) > 0).sum()) if len(gone) else 0,
                      "risk": [metrics.measures(mine["value"], mine["spy"], CAPITAL), metrics.measures(mine["spy"], mine["spy"], CAPITAL)] if len(mine) else None})
     since = definitions(folder)[-1]["added"] if bots else ""
-    return {"bots": bots, "score": score(s), "progress": progress(folder), "learned": [{k: z[k] for k in ("name", "past", "live", "trust")} for z in lessons.summary(weekly=folder)["rows"]], "days": len(lessons.live(lessons.G.STATE)), "research": [n | {"stage": STAGES[n["stage"]].split(":")[0]} for n in studied(folder) if n["at"] > since][::-1]}
+    return {"bots": bots, "score": score(s), "progress": progress(folder), "learned": [{k: z[k] for k in ("name", "past", "live", "trust")} for z in lessons.summary(weekly=folder)["rows"]], "ripe": lessons.summary(weekly=folder)["ripe"], "research": [n | {"stage": STAGES[n["stage"]].split(":")[0]} for n in studied(folder) if n["at"] > since][::-1]}
 
 
 def knowledge(folder: Path = STATE) -> str:
