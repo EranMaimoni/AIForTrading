@@ -120,3 +120,20 @@ def test_four_starts_wait_for_their_lists_and_add_up_the_same_stock(monkeypatch)
     G.decide_plans(b, x, "2027-04-02", "S", memo)
     assert {o.symbol: round(o.weight, 3) for o in k.orders} == {"MRNA": 0.167, "NEXT": 0.083, "PANW": 0.083} and [p.symbol for p in k.positions if p.exit_reason] == ["MRNA"]
     assert "2027-03" in J.why_buy("top3_four", "NEXT", 1, 3, {}, {}) and not W.warning({"winners": "2027"}, date(2027, 4, 2))
+
+
+def test_a_list_that_starts_in_a_weak_market_waits_its_whole_year(monkeypatch):
+    b, memo, weak, x = books(), {}, wide(True, MRNA=0.8), wide(True, MRNA=0.8)
+    weak.loc["SPY", "above200"] = False
+    careful = ("top3_four_200", "top3_calm")
+    G.decide_plans(b, weak, "2027-01-04", "S", memo)
+    assert memo["markets"] == {"2026-12": False} and not any(b[k].orders for k in careful) and len(b["top3_four"].orders) == 3
+    G.decide_plans(b, x, "2027-02-01", "S", memo)                                  # the market is back: the list still waits
+    assert not any(b[k].orders for k in careful) and memo["markets"] == {"2026-12": False}
+    G.decide_plans(b, x, "2027-04-01", "S", memo)                                  # the market of the quarter is kept before its list is written
+    assert memo["markets"]["2027-03"]
+    monkeypatch.setitem(W.QUARTERS, "2027-03", {"MRNA": 300, "OKTA": 200, "PANW": 150})
+    G.decide_plans(b, weak, "2027-04-05", "S", memo)
+    w = lambda k: {o.symbol: round(o.weight, 3) for o in b[k].orders}
+    assert w("top3_four_200") == {"MRNA": 0.083, "OKTA": 0.083, "PANW": 0.083} and w("top3_calm") == {"MRNA": 0.042, "OKTA": 0.083, "PANW": 0.083}
+    assert all("2027-03" in J.why_buy(k, "PANW", 1, 3, {}, {}) or "2026" in J.why_buy(k, "PANW", 1, 3, {}, {}) for k in careful)

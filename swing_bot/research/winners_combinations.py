@@ -16,7 +16,7 @@ import winners_risk_papers as P
 RECENT, SINCE, K = 0.7, 2017, 3
 PARTS = {"stock": ("hold", "own"), "market": ("none", "year", "month"), "dates": (1, 4), "size": ("equal", "target"), "beside": ("none", "index", "gold")}
 LIVE = {("hold", "none", 1, "equal", "none"): "top3", ("hold", "year", 1, "equal", "none"): "top3_200", ("own", "none", 1, "equal", "none"): "top3_own", ("own", "none", 1, "equal", "index"): "top3_half", ("own", "none", 1, "equal", "gold"): "top3_gold",
-        ("own", "none", 1, "target", "none"): "top3_target", ("own", "month", 1, "equal", "none"): "top3_bear", ("own", "none", 4, "equal", "none"): "top3_four"}
+        ("own", "none", 1, "target", "none"): "top3_target", ("own", "month", 1, "equal", "none"): "top3_bear", ("own", "none", 4, "equal", "none"): "top3_four", ("own", "year", 4, "equal", "none"): "top3_four_200", ("own", "year", 4, "target", "none"): "top3_calm"}
 
 
 def one(d, stock, market, size, index):

@@ -10,7 +10,7 @@ state/journal/
     sells.csv    a closed trade: the reason in words, levels, result, the index in the same days, best and worst moment
     facts.csv    the numbers of a stock at the close of a decision: one row for all the bots that used it
     market.csv   the state of the market on that day
-Covered: the main bot, the 83 strategies, and random-NN as the yardstick. Their twins differ only by news (state/news).
+Covered: the main bot, the 85 strategies, and random-NN as the yardstick. Their twins differ only by news (state/news).
 """
 from __future__ import annotations
 
@@ -119,7 +119,7 @@ def why_buy(bot: str, symbol: str, place, of, f: dict, m: dict) -> str:
         return "הגרלה" + (f", מקום {place}" if place else "")
     if bot in winners.PLANS and symbol in ("IEF", "GLD"):
         return "השוק מתחת לממוצע 200 יום: כל הכסף באג\"ח ממשלתי" if bot == "top3_bear" else "רבע מהתיק, כדי שהתיק לא ייפול יחד עם המניות"
-    if bot == "top3_four" and not any(symbol in list(v)[:3] for v in winners.LISTS.values()):
+    if bot in winners.FOUR and not any(symbol in list(v)[:3] for v in winners.LISTS.values()):
         quarter, gain = next(((q, v[symbol]) for q, v in sorted(winners.QUARTERS.items(), reverse=True) if symbol in v), (None, 0))
         return f"אחת משלוש הטובות ב-S&P 500 ב-12 החודשים עד {quarter}: {gain:+.0f}%, והיא מעל ממוצע 200 יום של עצמה"
     if bot in winners.BOTS:

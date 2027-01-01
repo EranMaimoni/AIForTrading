@@ -1,7 +1,7 @@
 """The simulation of the winners bots for the page, 7.2019 to 12.2026, like the other bots: before tax, in state/league/past.json.
 
     python research/winners_past.py PRICES LISTS     PRICES: dead_ohlcv.parquet, daily prices of companies that no longer trade
-                                                  LISTS: risk_b.npz of winners_risk_data.py, for the bot with four dates
+                                                  LISTS: risk_b.npz of winners_risk_data.py, for the bots with four dates
 """
 import contextlib
 import io
@@ -58,10 +58,10 @@ def pockets(k, d, money, target=0.0, guard=False, fee=2.5, cost=0.0005):
     return pd.Series(out, d), got
 
 
-def four_dates():
-    """Growth a day of the bot with four dates: the lists come from the 500 most traded stocks, each a quarter of the money, even again every January."""
-    import winners_risk_papers as Q
-    b = R.load(sys.argv[2], "2018-02-01", "2026-12-31", unfinished=5); g = R.play(b, R.first(b, 3), own=True)[0]; w = Q.Whole([b]); c = w.calendar(g)
+def four_dates(market="none", size="equal"):
+    """Growth a day of a bot with four dates: the lists come from the 500 most traded stocks, each a quarter of the money, even again every January."""
+    import winners_combinations as Z, winners_risk_papers as Q
+    b = R.load(sys.argv[2], "2018-02-01", "2026-12-31", unfinished=5); g = Z.one(b, "own", market, size, R.Lines(b, 12).index); w = Q.Whole([b]); c = w.calendar(g)
     return Q.split(c, [s for s in range(12) if b.at[s].month % 3 == 0])
 
 
@@ -81,11 +81,12 @@ line = spy[1].loc[t] / spy[0][t[0]] * 5e4
 lg = lambda s: np.log(s).diff().fillna(np.log(s.iloc[0] / 5e4)); S = lg(line); year = lambda r: round(float(100 * (np.exp(r.sum() * 252 / len(r)) - 1)), 1)
 print("SPY here", year(S), "in the file", past["spy_year"][0])
 for name, (n, careful) in winners.BOTS.items():
-    if name == "top3_four" and len(sys.argv) < 3: continue
+    if name in winners.FOUR and len(sys.argv) < 3: continue
     v, out, returns = 5e4, [line[line.index.year == 2019]], []
     v = out[0].iloc[-1]
     for y in range(2020, 2027):
         d = t[t.year == y]; v0 = v * spy[0][d[0]] / spy[1][spy[1].index < d[0]].iloc[-1]           # the night before the first open, in the index
+        if name in winners.FOUR: break
         if careful and not W.above[y - 1]:
             s = v0 * spy[1][d] / spy[0][d[0]]
         elif name in PLAN:
@@ -97,12 +98,12 @@ for name, (n, careful) in winners.BOTS.items():
             part = [(v0 / n - 2.5) * 0.9995 * P[k][1].reindex(d).ffill() / P[k][0][d[0]] for k in W.TOP5[y - 1][:n]]
             returns += [100 * (x.iloc[-1] * 0.9995 / (v0 / n) - 1) for x in part]; s = sum(part); s.iloc[-1] = s.iloc[-1] * 0.9995 - 2.5 * n
         out.append(s); v = s.iloc[-1]
-    if name == "top3_four":
-        f = four_dates().reindex(t); f = f.fillna((spy[1] / spy[1].shift())[t]); e = 5e4 * f.cumprod(); returns = [0.0]
+    if name in winners.FOUR:
+        f = four_dates(*{"top3_four_200": ("year",), "top3_calm": ("year", "target")}.get(name, ())).reindex(t); f = f.fillna((spy[1] / spy[1].shift())[t]); e = 5e4 * f.cumprod(); returns = [0.0]
     else:
         e = pd.concat(out)
     L = lg(e); g = (L - S).groupby(np.arange(len(L)) // 5).sum()
-    past["bots"][name] = {"year": [year(L), year(L[:"2022"]), year(L["2023":])], "fall": round(float(100 * (e / e.cummax() - 1).min())), "t": round(float(g.mean() / g.std() * len(g) ** 0.5), 2), "trades": 0 if name == "top3_four" else len(returns), "mean": round(float(np.mean(returns)), 2),
+    past["bots"][name] = {"year": [year(L), year(L[:"2022"]), year(L["2023":])], "fall": round(float(100 * (e / e.cummax() - 1).min())), "t": round(float(g.mean() / g.std() * len(g) ** 0.5), 2), "trades": 0 if name in winners.FOUR else len(returns), "mean": round(float(np.mean(returns)), 2),
                           "curve": [round(float(100 * (x / 5e4 - 1)), 1) for x in e.groupby(e.index.to_period("M")).last()]} | {q: x for q, x in M.measures(e, line, 5e4, bills).items() if q != "days"} | M.trades(returns)
     print(name, {k: x for k, x in past["bots"][name].items() if k != "curve"}, len(past["bots"][name]["curve"]), len(past["months"]))
 path.write_text(json.dumps(past, separators=(",", ":")))
